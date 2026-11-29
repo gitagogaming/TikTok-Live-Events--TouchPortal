@@ -172,6 +172,12 @@ class DashboardStore:
         elif event_key == "timerAnnouncement":
             name = self.states.get(f"{PLUGIN_ID}.state.timer.Title", "Duyuru")
             summary = self.states.get(f"{PLUGIN_ID}.state.timer.Message", "")
+        elif event_key == "wheelSpun":
+            name = self.states.get(f"{PLUGIN_ID}.state.wheel.LastTriggeredBy", "Streamer")
+            summary = f"🎡 {self.states.get(f'{PLUGIN_ID}.state.wheel.LastResult', '')}"
+        elif event_key == "rewardRedeemed":
+            name = self.states.get(f"{PLUGIN_ID}.state.reward.LastUser", "")
+            summary = f"🎁 {self.states.get(f'{PLUGIN_ID}.state.reward.LastTitle', '')} (-{self.states.get(f'{PLUGIN_ID}.state.reward.LastCost', '0')} pts)"
 
         return {
             "kind": event_key,
@@ -287,6 +293,8 @@ class DashboardStore:
             "customAlert": getattr(self.client, "last_custom_alert", {}),
             "fxTrigger": getattr(self.client, "last_fx", {}),
             "analytics": self.client.get_analytics_state() if hasattr(self.client, "get_analytics_state") else {"peakViewers": 0, "totalMessages": 0, "series": [], "history": []},
+            "wheel": self.client.get_wheel_state() if hasattr(self.client, "get_wheel_state") else {"seq": 0, "items": [], "winnerIndex": 0, "winnerLabel": ""},
+            "rewards": self.client.get_rewards_state() if hasattr(self.client, "get_rewards_state") else {"items": [], "redemptions": []},
             "messages": messages,
             "topViewers": top_viewers,
             "events": events_copy,
@@ -473,6 +481,31 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 self._send_cors_headers()
                 self.send_header("Content-Type", "text/csv; charset=utf-8")
                 self.send_header("Content-Disposition", 'attachment; filename="tiktok-live-events.csv"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path == "/api/sessions.csv":
+                snap = store.snapshot()
+                buf = io.StringIO()
+                writer = csv.writer(buf)
+                writer.writerow(["session_id", "channel", "started_at", "ended_at", "peak_viewers", "total_diamonds", "total_likes", "total_messages"])
+                for s in snap.get("analytics", {}).get("history", []):
+                    writer.writerow([
+                        s.get("id", ""),
+                        s.get("channel", ""),
+                        s.get("startedAt", ""),
+                        s.get("endedAt", ""),
+                        s.get("peakViewers", 0),
+                        s.get("totalDiamonds", 0),
+                        s.get("totalLikes", 0),
+                        s.get("totalMessages", 0),
+                    ])
+                body = buf.getvalue().encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="tiktok-sessions-history.csv"')
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -746,6 +779,67 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
             if path == "/api/fx":
                 kind = str(body.get("kind") or "confetti").strip()
                 store.client.trigger_fx(kind)
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/wheel":
+                action = str(body.get("action") or "spin").strip().lower()
+                if action == "set_items":
+                    raw_items = body.get("items")
+                    if isinstance(raw_items, str):
+                        items = [x.strip() for x in raw_items.split(",") if x.strip()]
+                    elif isinstance(raw_items, list):
+                        items = [str(x).strip() for x in raw_items if str(x).strip()]
+                    else:
+                        items = []
+                    if len(items) < 2:
+                        self._send_json({"ok": False, "error": "At least 2 wheel items required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.set_wheel_items(items)
+                elif action == "spin":
+                    who = str(body.get("triggeredBy") or "Dashboard").strip()
+                    store.client.spin_wheel(who)
+                else:
+                    self._send_json({"ok": False, "error": "action must be set_items or spin"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/rewards":
+                action = str(body.get("action") or "save").strip().lower()
+                if action == "save":
+                    reward_data = body.get("reward") or body
+                    if not str(reward_data.get("title") or "").strip():
+                        self._send_json({"ok": False, "error": "title is required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.save_reward(reward_data)
+                elif action == "delete":
+                    rid = str(body.get("id") or "").strip()
+                    if not rid:
+                        self._send_json({"ok": False, "error": "id required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.delete_reward(rid)
+                elif action == "redeem":
+                    user = str(body.get("user") or "").strip()
+                    query = str(body.get("reward") or body.get("id") or "").strip()
+                    if not user or not query:
+                        self._send_json({"ok": False, "error": "user and reward required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    res = store.client.redeem_reward(user, user, query)
+                    if not res:
+                        self._send_json({"ok": False, "error": "Insufficient points or reward not found"}, HTTPStatus.BAD_REQUEST)
+                        return
+                elif action == "resolve":
+                    red_id = str(body.get("id") or "").strip()
+                    status = str(body.get("status") or "done").strip()
+                    if not red_id or not store.client.resolve_redemption(red_id, status):
+                        self._send_json({"ok": False, "error": "redemption not found"}, HTTPStatus.BAD_REQUEST)
+                        return
+                elif action == "clear_redemptions":
+                    store.client.db.clear_redemptions()
+                else:
+                    self._send_json({"ok": False, "error": "invalid rewards action"}, HTTPStatus.BAD_REQUEST)
+                    return
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
                 return
 

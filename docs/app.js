@@ -36,6 +36,8 @@
     commands: [],
     timers: [],
     analytics: { peakViewers: 0, totalMessages: 0, series: [], history: [] },
+    wheel: { seq: 0, items: ["2x Puan", "Şarkı İsteği", "Selam & Shoutout", "Mini Hediye", "Tekrar Çevir", "100 Puan"], winnerIndex: 0, winnerLabel: "", triggeredBy: "" },
+    rewards: { items: [], redemptions: [] },
     messages: [],
     topViewers: [],
     events: [],
@@ -131,6 +133,15 @@
       saveSessionBtn: "Oturumu Kaydet",
       sessionHistoryTitle: "Yayın Oturumu Geçmişi",
       clearSessionsBtn: "Geçmişi Temizle",
+      exportSessionsCsvBtn: "Geçmiş CSV İndir",
+      ovWheel: "Çarkıfelek",
+      ovMultiGoal: "Çoklu Hedef",
+      wheelPanelTitle: "Çarkıfelek (Wheel of Fortune · !cark)",
+      wheelSaveBtn: "Dilimleri Kaydet",
+      wheelSpinBtn: "🎡 Çarkı Çevir",
+      rewardsPanelTitle: "Sadakat Mağazası (!odul <isim>)",
+      rewardSaveBtn: "Ödül Ekle / Kaydet",
+      redemptionsTitle: "Gelen Ödül Talepleri",
     },
     en: {
       subtitleText: "TouchPortal Plugin & Live Web Control Panel",
@@ -221,6 +232,15 @@
       saveSessionBtn: "Save Session",
       sessionHistoryTitle: "Stream Session History",
       clearSessionsBtn: "Clear History",
+      exportSessionsCsvBtn: "Export Sessions CSV",
+      ovWheel: "Wheel",
+      ovMultiGoal: "Multi Goals",
+      wheelPanelTitle: "Wheel of Fortune (!wheel)",
+      wheelSaveBtn: "Save Slices",
+      wheelSpinBtn: "🎡 Spin Wheel",
+      rewardsPanelTitle: "Loyalty Rewards Shop (!redeem <name>)",
+      rewardSaveBtn: "Add / Save Reward",
+      redemptionsTitle: "Incoming Reward Redemptions",
     },
   };
   let currentLang = localStorage.getItem("tiktoklive_lang") || "tr";
@@ -319,6 +339,7 @@
     obsScenesList: document.getElementById("obsScenesList"),
     ovTtsOpt: document.getElementById("ovTtsOpt"),
     ovSoundOpt: document.getElementById("ovSoundOpt"),
+    ovMultiGoalOpt: document.getElementById("ovMultiGoalOpt"),
     ovThemeOpt: document.getElementById("ovThemeOpt"),
     ovFontOpt: document.getElementById("ovFontOpt"),
     ovAccentOpt: document.getElementById("ovAccentOpt"),
@@ -346,7 +367,21 @@
     saveSessionBtn: document.getElementById("saveSessionBtn"),
     analyticsChart: document.getElementById("analyticsChart"),
     clearSessionsBtn: document.getElementById("clearSessionsBtn"),
+    exportSessionsCsvBtn: document.getElementById("exportSessionsCsvBtn"),
     sessionHistoryWrap: document.getElementById("sessionHistoryWrap"),
+    wheelForm: document.getElementById("wheelForm"),
+    wheelItemsInput: document.getElementById("wheelItemsInput"),
+    spinWheelBtn: document.getElementById("spinWheelBtn"),
+    wheelBadge: document.getElementById("wheelBadge"),
+    wheelLastResult: document.getElementById("wheelLastResult"),
+    rewardForm: document.getElementById("rewardForm"),
+    rewardTitleInput: document.getElementById("rewardTitleInput"),
+    rewardCostInput: document.getElementById("rewardCostInput"),
+    rewardAliasInput: document.getElementById("rewardAliasInput"),
+    rewardSceneInput: document.getElementById("rewardSceneInput"),
+    rewardsList: document.getElementById("rewardsList"),
+    redemptionsList: document.getElementById("redemptionsList"),
+    rewardsBadge: document.getElementById("rewardsBadge"),
     pinnedBanner: document.getElementById("pinnedBanner"),
     pinnedBannerUser: document.getElementById("pinnedBannerUser"),
     pinnedBannerText: document.getElementById("pinnedBannerText"),
@@ -645,6 +680,7 @@
     if (hideList.length > 0) params.set("hide", hideList.join(","));
     if (els.ovTtsOpt?.checked) params.set("tts", "1");
     if (els.ovSoundOpt?.checked) params.set("sound", "1");
+    if (els.ovMultiGoalOpt?.checked) params.set("multigoal", "1");
     const theme = els.ovThemeOpt?.value || "dark";
     if (theme !== "dark") params.set("theme", theme);
     const fontChoice = els.ovFontOpt?.value || "sans";
@@ -881,6 +917,73 @@
       </table>`;
   }
 
+  function renderWheel(wheel) {
+    if (!wheel || !els.wheelItemsInput) return;
+    const isEn = currentLang === "en";
+    if (document.activeElement !== els.wheelItemsInput && !els.wheelItemsInput.dataset.edited) {
+      els.wheelItemsInput.value = (wheel.items || []).join(", ");
+    }
+    if (els.wheelBadge) {
+      els.wheelBadge.textContent = `${(wheel.items || []).length} ${isEn ? "slices" : "dilim"}`;
+    }
+    if (els.wheelLastResult) {
+      els.wheelLastResult.textContent = wheel.winnerLabel
+        ? `${isEn ? "Last Result" : "Son Sonuç"}: 🎡 ${wheel.winnerLabel} (${wheel.triggeredBy || "Streamer"})`
+        : isEn
+        ? "Wheel not spun yet."
+        : "Henüz çark çevrilmedi.";
+    }
+  }
+
+  function renderRewards(rewards) {
+    if (!rewards || !els.rewardsList || !els.redemptionsList) return;
+    const isEn = currentLang === "en";
+    const items = rewards.items || [];
+    const reds = rewards.redemptions || [];
+    const pendingCnt = reds.filter((r) => r.status === "pending").length;
+    if (els.rewardsBadge) {
+      els.rewardsBadge.textContent = `${pendingCnt} ${isEn ? "pending" : "bekleyen"}`;
+    }
+    els.rewardsList.innerHTML =
+      items.length > 0
+        ? items
+            .map(
+              (r) => `
+          <li class="top-item" style="gap: 8px; flex-wrap: wrap;">
+            <div>
+              <strong>${escapeHtml(r.title)}</strong> (${escapeHtml(r.cost)} pts)${r.alias ? ` · <code>!odul ${escapeHtml(r.alias)}</code>` : ""}
+              ${r.obsScene ? `<div class="meta">OBS: ${escapeHtml(r.obsScene)}</div>` : ""}
+            </div>
+            <button type="button" class="btn btn-danger btn-sm rew-del-btn" data-id="${escapeHtml(r.id)}">${isEn ? "Delete" : "Sil"}</button>
+          </li>`
+            )
+            .join("")
+        : `<li class="empty-state">${isEn ? "No rewards configured yet." : "Henüz ödül tanımlanmadı."}</li>`;
+
+    els.redemptionsList.innerHTML =
+      reds.length > 0
+        ? reds
+            .map(
+              (rd) => `
+          <li class="top-item" style="gap: 8px; flex-wrap: wrap;">
+            <div>
+              <strong>${escapeHtml(rd.nickname)}</strong> → ${escapeHtml(rd.rewardTitle)} (-${escapeHtml(rd.cost)} pts)
+              <span class="badge">${escapeHtml(rd.status)}</span>
+            </div>
+            ${
+              rd.status === "pending"
+                ? `<div class="control-actions">
+                    <button type="button" class="btn btn-primary btn-sm red-act-btn" data-id="${escapeHtml(rd.id)}" data-status="done">✓</button>
+                    <button type="button" class="btn btn-ghost btn-sm red-act-btn" data-id="${escapeHtml(rd.id)}" data-status="cancelled">✕</button>
+                  </div>`
+                : ""
+            }
+          </li>`
+            )
+            .join("")
+        : `<li class="empty-state">${isEn ? "No pending redemptions." : "Bekleyen talep yok."}</li>`;
+  }
+
   function renderSnapshot(snap) {
     latestSnapshot = snap;
     updateStatusBadge(snap.status);
@@ -903,6 +1006,8 @@
     renderCustomCommands(snap.commands);
     renderTimers(snap.timers);
     renderAnalytics(snap.analytics);
+    renderWheel(snap.wheel);
+    renderRewards(snap.rewards);
     if (snap.giftAlert && snap.giftAlert.seq && snap.giftAlert.seq !== lastGiftAlertSeq) {
       lastGiftAlertSeq = snap.giftAlert.seq;
       if (els.soundEnabledChk?.checked) {
@@ -1741,6 +1846,7 @@
   document.querySelectorAll(".ov-opt").forEach((c) => c.addEventListener("change", updateOverlayBuilderUrl));
   els.ovTtsOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovSoundOpt?.addEventListener("change", updateOverlayBuilderUrl);
+  els.ovMultiGoalOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovThemeOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovFontOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovAccentOpt?.addEventListener("input", updateOverlayBuilderUrl);
@@ -2154,7 +2260,7 @@
       if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
       return;
     }
-    const timerTrig = e.target.closest(".timer-trig-btn");
+      const timerTrig = e.target.closest(".timer-trig-btn");
     if (timerTrig && isLiveBackend) {
       const id = timerTrig.getAttribute("data-id");
       const resp = await fetch(apiUrl("/api/timers"), {
@@ -2167,7 +2273,148 @@
         renderSnapshot(data.snapshot);
         showToast("Duyuru gönderildi!");
       }
+      return;
     }
+    const rewDel = e.target.closest(".rew-del-btn");
+    if (rewDel) {
+      const id = rewDel.getAttribute("data-id");
+      if (!isLiveBackend) {
+        localDemoState.rewards.items = localDemoState.rewards.items.filter((r) => r.id !== id);
+        renderSnapshot(localDemoState);
+        return;
+      }
+      const resp = await fetch(apiUrl("/api/rewards"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+      return;
+    }
+    const redAct = e.target.closest(".red-act-btn");
+    if (redAct) {
+      const id = redAct.getAttribute("data-id");
+      const status = redAct.getAttribute("data-status") || "done";
+      if (!isLiveBackend) {
+        const hit = localDemoState.rewards.redemptions.find((r) => r.id === id);
+        if (hit) hit.status = status;
+        renderSnapshot(localDemoState);
+        return;
+      }
+      const resp = await fetch(apiUrl("/api/rewards"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "resolve", id, status }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    }
+  });
+
+  els.wheelItemsInput?.addEventListener("input", () => {
+    els.wheelItemsInput.dataset.edited = "1";
+  });
+
+  els.wheelForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const items = els.wheelItemsInput.value.split(",").map((s) => s.trim()).filter(Boolean);
+    if (items.length < 2) {
+      showToast("En az 2 dilim girin.");
+      return;
+    }
+    delete els.wheelItemsInput.dataset.edited;
+    if (!isLiveBackend) {
+      localDemoState.wheel.items = items;
+      renderSnapshot(localDemoState);
+      return;
+    }
+    const resp = await fetch(apiUrl("/api/wheel"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set_items", items }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data.snapshot) {
+      renderSnapshot(data.snapshot);
+      showToast("Çark dilimleri kaydedildi!");
+    }
+  });
+
+  els.spinWheelBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      const items = localDemoState.wheel.items || ["A", "B"];
+      const idx = Math.floor(Math.random() * items.length);
+      localDemoState.wheel = {
+        seq: (localDemoState.wheel.seq || 0) + 1,
+        items,
+        winnerIndex: idx,
+        winnerLabel: items[idx],
+        triggeredBy: "Demo",
+      };
+      renderSnapshot(localDemoState);
+      showToast(`🎡 ${items[idx]}`);
+      return;
+    }
+    const resp = await fetch(apiUrl("/api/wheel"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "spin", triggeredBy: "Dashboard" }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data.snapshot) {
+      renderSnapshot(data.snapshot);
+      showToast(`🎡 ${data.snapshot.wheel?.winnerLabel || ""}`);
+    }
+  });
+
+  els.rewardForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = els.rewardTitleInput.value.trim();
+    if (!title) return;
+    const reward = {
+      id: `rew_${Date.now()}`,
+      title,
+      cost: Math.max(1, Number(els.rewardCostInput.value || 100)),
+      alias: els.rewardAliasInput.value.trim().replace(/^!/, ""),
+      obsScene: els.rewardSceneInput.value.trim(),
+      enabled: true,
+    };
+    if (!isLiveBackend) {
+      localDemoState.rewards.items.push(reward);
+      els.rewardTitleInput.value = "";
+      els.rewardAliasInput.value = "";
+      renderSnapshot(localDemoState);
+      return;
+    }
+    const resp = await fetch(apiUrl("/api/rewards"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save", reward }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data.snapshot) {
+      els.rewardTitleInput.value = "";
+      els.rewardAliasInput.value = "";
+      renderSnapshot(data.snapshot);
+      showToast("Ödül mağazaya eklendi!");
+    }
+  });
+
+  els.exportSessionsCsvBtn?.addEventListener("click", () => {
+    if (isLiveBackend) {
+      window.open(apiUrl("/api/sessions.csv"), "_blank", "noopener");
+      return;
+    }
+    const rows = ["session_id,channel,started_at,ended_at,peak_viewers,total_diamonds,total_likes,total_messages"];
+    (localDemoState.analytics.history || []).forEach((s) => {
+      rows.push([s.id, s.channel, s.startedAt, s.endedAt, s.peakViewers, s.totalDiamonds, s.totalLikes, s.totalMessages].join(","));
+    });
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "tiktok-sessions-history.csv";
+    a.click();
   });
 
   (async () => {

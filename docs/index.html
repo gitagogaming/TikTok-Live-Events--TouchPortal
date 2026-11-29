@@ -13,7 +13,7 @@
       <img src="./TikTokLive.png" alt="TikTokLive" class="brand-logo" />
       <div>
         <h1>TikTok Live Events</h1>
-        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v120</span></p>
+        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v130</span></p>
       </div>
     </div>
     <div class="status-cluster">
@@ -367,6 +367,8 @@
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="alerts" checked /> <span data-i18n="ovAlerts">Uyarılar</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="customalert" checked /> <span data-i18n="ovCustomAlert">Bot/Duyuru</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="fx" checked /> <span data-i18n="ovFx">Konfeti FX</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="wheel" checked /> <span data-i18n="ovWheel">Çarkıfelek</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="ovMultiGoalOpt" /> <span data-i18n="ovMultiGoal">Çoklu Hedef</span></label>
             <label class="toggle-chip"><input type="checkbox" id="ovTtsOpt" /> TTS (?tts=1)</label>
             <label class="toggle-chip"><input type="checkbox" id="ovSoundOpt" /> <span data-i18n="ovSound">Ses (?sound=1)</span></label>
             <select id="ovThemeOpt">
@@ -462,10 +464,53 @@
           </div>
         </section>
 
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="wheelPanelTitle">Çarkıfelek (Wheel of Fortune · !cark)</h2>
+            <span id="wheelBadge" class="badge">Hazır</span>
+          </div>
+          <form id="wheelForm" class="stack-form">
+            <input id="wheelItemsInput" type="text" placeholder="Dilimler (virgülle ayırın: 2x Puan, Şarkı İsteği, ...)" />
+            <div class="inline-row" style="justify-content: space-between; align-items: center;">
+              <button type="submit" class="btn btn-secondary btn-sm" data-i18n="wheelSaveBtn">Dilimleri Kaydet</button>
+              <button type="button" id="spinWheelBtn" class="btn btn-primary btn-sm" data-i18n="wheelSpinBtn">🎡 Çarkı Çevir</button>
+            </div>
+          </form>
+          <p id="wheelLastResult" class="meta" style="margin-top: 10px;">Henüz çark çevrilmedi.</p>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="rewardsPanelTitle">Sadakat Mağazası (!odul &lt;isim&gt;)</h2>
+            <span id="rewardsBadge" class="badge">0 talep</span>
+          </div>
+          <form id="rewardForm" class="stack-form">
+            <div class="inline-row">
+              <input id="rewardTitleInput" type="text" placeholder="Ödül Adı (örn: Şarkı Seç)" />
+              <input id="rewardCostInput" type="number" min="1" value="100" placeholder="Puan" />
+            </div>
+            <div class="inline-row">
+              <input id="rewardAliasInput" type="text" placeholder="Kısa komut (örn: sarki)" />
+              <input id="rewardSceneInput" type="text" placeholder="OBS Sahne (opsiyonel)" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" data-i18n="rewardSaveBtn">Ödül Ekle / Kaydet</button>
+          </form>
+          <ul id="rewardsList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz ödül tanımlanmadı.</li>
+          </ul>
+          <h4 style="margin: 12px 0 6px; font-size: 0.85rem; color: var(--muted);" data-i18n="redemptionsTitle">Gelen Ödül Talepleri</h4>
+          <ul id="redemptionsList" class="top-list">
+            <li class="empty-state">Bekleyen talep yok.</li>
+          </ul>
+        </section>
+
         <section class="card panel panel-wide">
           <div class="panel-header">
             <h2 data-i18n="sessionHistoryTitle">Yayın Oturumu Geçmişi</h2>
-            <button type="button" id="clearSessionsBtn" class="btn btn-ghost btn-sm" data-i18n="clearSessionsBtn">Geçmişi Temizle</button>
+            <div class="inline-row">
+              <button type="button" id="exportSessionsCsvBtn" class="btn btn-secondary btn-sm" data-i18n="exportSessionsCsvBtn">Geçmiş CSV İndir</button>
+              <button type="button" id="clearSessionsBtn" class="btn btn-ghost btn-sm" data-i18n="clearSessionsBtn">Geçmişi Temizle</button>
+            </div>
           </div>
           <div id="sessionHistoryWrap" class="history-table-wrap">
             <p class="empty-state">Henüz kaydedilmiş oturum yok.</p>

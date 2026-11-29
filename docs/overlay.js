@@ -4,6 +4,7 @@
   const customBackend = (params.get("backend") || localStorage.getItem("tiktoklive_backend_url") || "").replace(/\/+$/, "");
   const ttsEnabled = params.get("tts") === "1";
   const soundEnabled = params.get("sound") === "1";
+  const multiGoalEnabled = params.get("multigoal") === "1";
   const overlayLang = (params.get("lang") || "tr").toLowerCase() === "en" ? "en-US" : "tr-TR";
   const rawScale = Number.parseFloat(params.get("scale") || "1");
   const scale = Number.isFinite(rawScale) ? Math.min(2.0, Math.max(0.5, rawScale)) : 1;
@@ -35,6 +36,14 @@
   const goalBarBox = document.getElementById("goalBarBox");
   const ovGoalText = document.getElementById("ovGoalText");
   const ovGoalFill = document.getElementById("ovGoalFill");
+  const multiGoalExtra = document.getElementById("multiGoalExtra");
+  const ovGoalFolText = document.getElementById("ovGoalFolText");
+  const ovGoalFolFill = document.getElementById("ovGoalFolFill");
+  const ovGoalLikeText = document.getElementById("ovGoalLikeText");
+  const ovGoalLikeFill = document.getElementById("ovGoalLikeFill");
+  const wheelModal = document.getElementById("wheelModal");
+  const wheelCanvas = document.getElementById("wheelCanvas");
+  const wheelResultBadge = document.getElementById("wheelResultBadge");
   const pollCard = document.getElementById("pollCard");
   const pinnedCard = document.getElementById("pinnedCard");
   const ovPinnedUser = document.getElementById("ovPinnedUser");
@@ -57,14 +66,19 @@
   if (hideSet.has("customalert") && customAlert) customAlert.classList.add("hidden");
   if (hideSet.has("top") && hideSet.has("leaderboard")) topStrip.classList.add("hidden");
   if (hideSet.has("chat")) chatOverlay.classList.add("hidden");
+  if (multiGoalEnabled && multiGoalExtra) multiGoalExtra.classList.remove("hidden");
 
   let apiBase = customBackend || ".";
   let lastSeenEventKey = "";
   let lastGiftAlertSeq = 0;
   let lastCustomAlertSeq = 0;
   let lastFxSeq = 0;
+  let lastWheelSeq = 0;
   let goalCompletedShown = false;
   let alertTimer = null;
+  let alertBusy = false;
+  const alertQueue = [];
+  let wheelHideTimer = null;
   let customAlertTimer = null;
   let refreshTimer = null;
   let audioCtx = null;
@@ -224,15 +238,105 @@
     }
   }
 
-  function showAlert(kind, text, isVip = false) {
-    if (hideSet.has("alerts")) return;
-    alertKind.textContent = kind;
-    alertText.textContent = text;
-    alertPopup.classList.toggle("vip", isVip);
+  function drainAlertQueue() {
+    if (alertBusy || alertQueue.length === 0) return;
+    const item = alertQueue.shift();
+    alertBusy = true;
+    alertKind.textContent = item.kind;
+    alertText.textContent = item.text;
+    alertPopup.classList.toggle("vip", item.isVip);
     alertPopup.classList.remove("hidden");
-    playBeep(isVip);
+    playBeep(item.isVip);
     clearTimeout(alertTimer);
-    alertTimer = setTimeout(() => alertPopup.classList.add("hidden"), isVip ? 6500 : 4500);
+    alertTimer = setTimeout(() => {
+      alertPopup.classList.add("hidden");
+      alertBusy = false;
+      drainAlertQueue();
+    }, item.isVip ? 5800 : 3800);
+  }
+
+  function showAlert(kind, text, isVip = false) {
+    if (hideSet.has("alerts") || !text) return;
+    alertQueue.push({ kind, text, isVip });
+    drainAlertQueue();
+  }
+
+  function drawWheelFrame(items, rotationRad) {
+    if (!wheelCanvas) return;
+    const ctx = wheelCanvas.getContext("2d");
+    if (!ctx) return;
+    const w = wheelCanvas.width;
+    const h = wheelCanvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = Math.min(cx, cy) - 8;
+    const palette = ["#fe2c55", "#25f4ee", "#57ad72", "#ffb703", "#7b2cbf", "#3a86ff", "#fb5607", "#06d6a0"];
+    const count = Math.max(2, items.length);
+    const slice = (Math.PI * 2) / count;
+    ctx.clearRect(0, 0, w, h);
+
+    for (let i = 0; i < count; i++) {
+      const start = rotationRad + i * slice;
+      const end = start + slice;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, start, end);
+      ctx.closePath();
+      ctx.fillStyle = palette[i % palette.length];
+      ctx.fill();
+      ctx.strokeStyle = "rgba(15,18,22,0.85)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(start + slice / 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "right";
+      ctx.shadowColor = "rgba(0,0,0,0.8)";
+      ctx.shadowBlur = 4;
+      ctx.fillText(String(items[i]).slice(0, 16), r - 14, 4);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.fillStyle = "#0f1216";
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  function spinOverlayWheel(wheel) {
+    if (hideSet.has("wheel") || !wheelModal || !wheel || !wheel.items || wheel.items.length < 2) return;
+    clearTimeout(wheelHideTimer);
+    wheelModal.classList.remove("hidden");
+    wheelResultBadge.textContent = overlayLang.startsWith("en") ? "Spinning..." : "Çark dönüyor...";
+
+    const count = wheel.items.length;
+    const slice = (Math.PI * 2) / count;
+    const winIdx = Math.max(0, Math.min(count - 1, Number(wheel.winnerIndex || 0)));
+    // Pointer is at -Math.PI / 2 (top). Center of winIdx is at start + slice/2.
+    const targetMod = (-Math.PI / 2 - (winIdx + 0.5) * slice);
+    const finalRot = targetMod + Math.PI * 2 * 6;
+    const startTime = performance.now();
+    const duration = 3400;
+
+    const anim = (now) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      drawWheelFrame(wheel.items, finalRot * ease);
+      if (t < 1) {
+        requestAnimationFrame(anim);
+      } else {
+        wheelResultBadge.textContent = `🎡 ${wheel.winnerLabel} (${wheel.triggeredBy || "Streamer"})`;
+        launchConfetti("winner");
+        playPresetOrAudio("fanfare", "");
+        wheelHideTimer = setTimeout(() => wheelModal.classList.add("hidden"), 4500);
+      }
+    };
+    requestAnimationFrame(anim);
   }
 
   function renderSnapshot(snap) {
@@ -250,6 +354,14 @@
         launchConfetti("goal");
       } else if (pct < 100) {
         goalCompletedShown = false;
+      }
+      if (multiGoalEnabled && snap.goals.followers && snap.goals.likes) {
+        const f = snap.goals.followers;
+        const l = snap.goals.likes;
+        if (ovGoalFolText) ovGoalFolText.textContent = `${f.current} / ${f.target} (%${f.progress})`;
+        if (ovGoalFolFill) ovGoalFolFill.style.width = `${Math.min(100, Math.max(0, Number(f.progress || 0)))}%`;
+        if (ovGoalLikeText) ovGoalLikeText.textContent = `${l.current} / ${l.target} (%${l.progress})`;
+        if (ovGoalLikeFill) ovGoalLikeFill.style.width = `${Math.min(100, Math.max(0, Number(l.progress || 0)))}%`;
       }
     }
 
@@ -297,6 +409,11 @@
     if (snap.fxTrigger && snap.fxTrigger.seq && snap.fxTrigger.seq !== lastFxSeq) {
       lastFxSeq = snap.fxTrigger.seq;
       launchConfetti(snap.fxTrigger.kind || "confetti");
+    }
+
+    if (snap.wheel && snap.wheel.seq && snap.wheel.seq !== lastWheelSeq) {
+      lastWheelSeq = snap.wheel.seq;
+      spinOverlayWheel(snap.wheel);
     }
 
     const chips = [];

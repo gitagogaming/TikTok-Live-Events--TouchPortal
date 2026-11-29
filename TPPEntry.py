@@ -1,4 +1,4 @@
-__version__ = 120
+__version__ = 130
 PLUGIN_ID = "gitago.TikTokLive"
 PLUGIN_NAME = "TikTokLive"
 PLUGIN_FOLDER = "TikTokLive"
@@ -229,6 +229,10 @@ TP_PLUGIN_CATEGORIES = {
     "Custom Commands & Timers": {
         'id': PLUGIN_ID + ".customTimers",
         'name': "TikTokLive Custom Commands & Timers",
+    },
+    "Wheel & Rewards": {
+        'id': PLUGIN_ID + ".wheelRewards",
+        'name': "TikTokLive Wheel & Rewards Shop",
     },
 }
 
@@ -538,6 +542,26 @@ TP_PLUGIN_ACTIONS = {
                 'default': "Takip etmeyi unutmayın!"
             }
         }
+    },
+    'SpinWheel': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".act.SpinWheel",
+        'name': "TikTok | Spin Wheel of Fortune",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Spin the Wheel of Fortune on the Web Dashboard & OBS Overlay",
+        'format': "Spin Wheel of Fortune",
+    },
+    'ProcessNextReward': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".act.ProcessNextReward",
+        'name': "TikTok | Complete Next Reward Redemption",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Mark the oldest pending loyalty reward redemption as completed",
+        'format': "Mark next pending reward as done",
     },
 }
 
@@ -1205,6 +1229,48 @@ TP_PLUGIN_STATES = {
         'desc': "TikTok | Timer Announcement Trigger",
         'default': "False"
     },
+    'Wheel Last Result': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".state.wheel.LastResult",
+        'desc': "TikTok | Wheel: Last Result",
+        'default': ""
+    },
+    'Wheel Triggered By': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".state.wheel.LastTriggeredBy",
+        'desc': "TikTok | Wheel: Triggered By",
+        'default': ""
+    },
+    'Wheel Spun Trigger': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".state.wheelSpun",
+        'desc': "TikTok | Wheel Spun Trigger",
+        'default': "False"
+    },
+    'Reward Last User': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".state.reward.LastUser",
+        'desc': "TikTok | Reward Shop: Last Viewer",
+        'default': ""
+    },
+    'Reward Last Title': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".state.reward.LastTitle",
+        'desc': "TikTok | Reward Shop: Last Reward Title",
+        'default': ""
+    },
+    'Reward Last Cost': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".state.reward.LastCost",
+        'desc': "TikTok | Reward Shop: Last Reward Cost",
+        'default': "0"
+    },
+    'Reward Redeemed Trigger': {
+        'category': "Wheel & Rewards",
+        'id': PLUGIN_ID + ".state.rewardRedeemed",
+        'desc': "TikTok | Reward Redeemed Trigger",
+        'default': "False"
+    },
 }
 
 
@@ -1516,5 +1582,25 @@ TP_PLUGIN_EVENTS = {
         'valueType': "choice",
         'valueChoices': ['True'],
         'valueStateId': PLUGIN_ID + ".state.timerAnnouncement",
+    },
+    "25": {
+        'id': PLUGIN_ID + ".event.wheelSpun",
+        'name': "TikTok | Wheel of Fortune Spun",
+        'category': "Wheel & Rewards",
+        'format': "When the wheel of fortune spins $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.wheelSpun",
+    },
+    "26": {
+        'id': PLUGIN_ID + ".event.rewardRedeemed",
+        'name': "TikTok | Loyalty Reward Redeemed",
+        'category': "Wheel & Rewards",
+        'format': "When a viewer redeems a loyalty reward $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.rewardRedeemed",
     },
 }

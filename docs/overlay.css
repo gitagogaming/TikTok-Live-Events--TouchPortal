@@ -219,6 +219,47 @@ body.theme-minimal .chat-bubble {
   display: none !important;
 }
 
+.wheel-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 900;
+}
+
+.wheel-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 20px;
+  background: rgba(15, 18, 22, 0.9);
+  border: 2px solid var(--accent);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+  animation: slideIn 0.25s ease-out;
+}
+
+.wheel-pointer {
+  font-size: 24px;
+  color: #ffd166;
+  margin-bottom: -14px;
+  z-index: 2;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.wheel-result {
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
 @keyframes slideIn {
   from {
     opacity: 0;
