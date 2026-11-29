@@ -33,6 +33,9 @@
     giftRules: [],
     giftAlert: { customText: "", sound: "", customAudio: "", seq: 0 },
     pinned: { active: false, kind: "comment", user: "", text: "", avatar: "" },
+    commands: [],
+    timers: [],
+    analytics: { peakViewers: 0, totalMessages: 0, series: [], history: [] },
     messages: [],
     topViewers: [],
     events: [],
@@ -43,6 +46,7 @@
       subtitleText: "TouchPortal Eklentisi & Canlı Web Kontrol Paneli",
       tabDashboard: "Canlı Panel",
       tabStudio: "Anket, Çekiliş & OBS",
+      tabAnalytics: "Komutlar & Analitik",
       tabCatalog: "Event & State Kataloğu",
       tabGithub: "GitHub & Otomasyon",
       usernamePlaceholder: "TikTok kullanıcı adı (örn. @kullanici)",
@@ -110,11 +114,29 @@
       giftRulesTitle: "Hediye Tetikleyicileri (Ses & TTS & OBS)",
       giftRuleSaveBtn: "Kural Ekle / Kaydet",
       ovPinned: "Sabit Mesaj",
+      ovCustomAlert: "Bot/Duyuru",
+      ovFx: "Konfeti FX",
+      ovAccent: "Vurgu:",
+      testFxBtn: "Konfeti Test Et",
+      cmdPanelTitle: "Özel !Komut Yanıtları",
+      cmdShowOverlay: "Overlay'de göster",
+      cmdSaveBtn: "Komut Kaydet",
+      timerPanelTitle: "Zamanlı Duyurular (Timers)",
+      timerEnabled: "Aktif",
+      timerSendNowBtn: "Şimdi Gönder",
+      timerSaveBtn: "Timer Kaydet",
+      analyticsTitle: "Canlı Yayın Analitiği (İzleyici & Yorum/Dk)",
+      peakViewersLbl: "Zirve İzleyici:",
+      totalMessagesLbl: "Toplam Mesaj:",
+      saveSessionBtn: "Oturumu Kaydet",
+      sessionHistoryTitle: "Yayın Oturumu Geçmişi",
+      clearSessionsBtn: "Geçmişi Temizle",
     },
     en: {
       subtitleText: "TouchPortal Plugin & Live Web Control Panel",
       tabDashboard: "Live Dashboard",
       tabStudio: "Poll, Giveaway & OBS",
+      tabAnalytics: "Commands & Analytics",
       tabCatalog: "Event & State Catalog",
       tabGithub: "GitHub & Automation",
       usernamePlaceholder: "TikTok username (e.g. @user)",
@@ -182,6 +204,23 @@
       giftRulesTitle: "Gift Triggers (Sound & TTS & OBS)",
       giftRuleSaveBtn: "Add / Save Rule",
       ovPinned: "Pinned Msg",
+      ovCustomAlert: "Bot/Alert",
+      ovFx: "Confetti FX",
+      ovAccent: "Accent:",
+      testFxBtn: "Test Confetti",
+      cmdPanelTitle: "Custom !Command Replies",
+      cmdShowOverlay: "Show on Overlay",
+      cmdSaveBtn: "Save Command",
+      timerPanelTitle: "Scheduled Announcements (Timers)",
+      timerEnabled: "Enabled",
+      timerSendNowBtn: "Send Now",
+      timerSaveBtn: "Save Timer",
+      analyticsTitle: "Live Stream Analytics (Viewers & CPM)",
+      peakViewersLbl: "Peak Viewers:",
+      totalMessagesLbl: "Total Messages:",
+      saveSessionBtn: "Save Session",
+      sessionHistoryTitle: "Stream Session History",
+      clearSessionsBtn: "Clear History",
     },
   };
   let currentLang = localStorage.getItem("tiktoklive_lang") || "tr";
@@ -281,11 +320,33 @@
     ovTtsOpt: document.getElementById("ovTtsOpt"),
     ovSoundOpt: document.getElementById("ovSoundOpt"),
     ovThemeOpt: document.getElementById("ovThemeOpt"),
+    ovFontOpt: document.getElementById("ovFontOpt"),
+    ovAccentOpt: document.getElementById("ovAccentOpt"),
     ovScaleOpt: document.getElementById("ovScaleOpt"),
     ovScaleVal: document.getElementById("ovScaleVal"),
     generatedOverlayUrl: document.getElementById("generatedOverlayUrl"),
+    testFxBtn: document.getElementById("testFxBtn"),
     copyOverlayUrlBtn: document.getElementById("copyOverlayUrlBtn"),
     openGeneratedOverlayBtn: document.getElementById("openGeneratedOverlayBtn"),
+    customCmdForm: document.getElementById("customCmdForm"),
+    cmdNameInput: document.getElementById("cmdNameInput"),
+    cmdCooldownInput: document.getElementById("cmdCooldownInput"),
+    cmdRespInput: document.getElementById("cmdRespInput"),
+    cmdOverlayOpt: document.getElementById("cmdOverlayOpt"),
+    customCommandsList: document.getElementById("customCommandsList"),
+    timerForm: document.getElementById("timerForm"),
+    timerTitleInput: document.getElementById("timerTitleInput"),
+    timerIntervalInput: document.getElementById("timerIntervalInput"),
+    timerMessageInput: document.getElementById("timerMessageInput"),
+    timerEnabledOpt: document.getElementById("timerEnabledOpt"),
+    sendNowTimerBtn: document.getElementById("sendNowTimerBtn"),
+    timersList: document.getElementById("timersList"),
+    peakViewersVal: document.getElementById("peakViewersVal"),
+    totalMessagesVal: document.getElementById("totalMessagesVal"),
+    saveSessionBtn: document.getElementById("saveSessionBtn"),
+    analyticsChart: document.getElementById("analyticsChart"),
+    clearSessionsBtn: document.getElementById("clearSessionsBtn"),
+    sessionHistoryWrap: document.getElementById("sessionHistoryWrap"),
     pinnedBanner: document.getElementById("pinnedBanner"),
     pinnedBannerUser: document.getElementById("pinnedBannerUser"),
     pinnedBannerText: document.getElementById("pinnedBannerText"),
@@ -586,6 +647,10 @@
     if (els.ovSoundOpt?.checked) params.set("sound", "1");
     const theme = els.ovThemeOpt?.value || "dark";
     if (theme !== "dark") params.set("theme", theme);
+    const fontChoice = els.ovFontOpt?.value || "sans";
+    if (fontChoice !== "sans") params.set("font", fontChoice);
+    const accent = (els.ovAccentOpt?.value || "#25f4ee").replace(/^#/, "");
+    if (accent.toLowerCase() !== "25f4ee") params.set("accent", accent);
     const scaleVal = Number(els.ovScaleOpt?.value || 1);
     if (els.ovScaleVal) els.ovScaleVal.textContent = `${scaleVal.toFixed(1)}x`;
     if (scaleVal !== 1) params.set("scale", scaleVal.toFixed(1));
@@ -657,6 +722,165 @@
         : `<li class="empty-state">${isEn ? "No custom gift rules yet." : "Henüz özel hediye kuralı yok."}</li>`;
   }
 
+  function renderCustomCommands(cmds) {
+    if (!els.customCommandsList) return;
+    const isEn = currentLang === "en";
+    const list = cmds || [];
+    els.customCommandsList.innerHTML =
+      list.length > 0
+        ? list
+            .map(
+              (c) => `
+          <li class="top-item" style="gap: 8px; flex-wrap: wrap;">
+            <div>
+              <strong>!${escapeHtml(c.command)}</strong> (${escapeHtml(c.cooldown)}s)
+              <div class="meta">${escapeHtml(c.response)}</div>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm cmd-del-btn" data-cmd="${escapeHtml(c.command)}">${isEn ? "Delete" : "Sil"}</button>
+          </li>`
+            )
+            .join("")
+        : `<li class="empty-state">${isEn ? "No custom commands yet." : "Henüz özel komut eklenmedi."}</li>`;
+  }
+
+  function renderTimers(timers) {
+    if (!els.timersList) return;
+    const isEn = currentLang === "en";
+    const list = timers || [];
+    els.timersList.innerHTML =
+      list.length > 0
+        ? list
+            .map(
+              (t) => `
+          <li class="top-item" style="gap: 8px; flex-wrap: wrap;">
+            <div>
+              <strong>${escapeHtml(t.title)}</strong> (${escapeHtml(t.intervalSec)}s · ${t.enabled ? (isEn ? "Active" : "Aktif") : (isEn ? "Paused" : "Pasif")})
+              <div class="meta">${escapeHtml(t.message)}</div>
+            </div>
+            <div class="control-actions">
+              <button type="button" class="btn btn-secondary btn-sm timer-trig-btn" data-id="${escapeHtml(t.id)}">${isEn ? "Send" : "Gönder"}</button>
+              <button type="button" class="btn btn-danger btn-sm timer-del-btn" data-id="${escapeHtml(t.id)}">${isEn ? "Delete" : "Sil"}</button>
+            </div>
+          </li>`
+            )
+            .join("")
+        : `<li class="empty-state">${isEn ? "No scheduled timers yet." : "Henüz zamanlı duyuru yok."}</li>`;
+  }
+
+  function drawAnalyticsChart(series) {
+    const canvas = els.analyticsChart;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.clientWidth || 720;
+    const h = canvas.height || 190;
+    if (canvas.width !== w) canvas.width = w;
+    ctx.clearRect(0, 0, w, h);
+
+    const data = Array.isArray(series) ? series : [];
+    if (data.length === 0) {
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "13px sans-serif";
+      ctx.fillText(currentLang === "en" ? "Waiting for viewer/comment data..." : "İzleyici ve yorum verisi bekleniyor...", 16, h / 2);
+      return;
+    }
+
+    const padL = 38;
+    const padR = 16;
+    const padT = 18;
+    const padB = 26;
+    const plotW = Math.max(40, w - padL - padR);
+    const plotH = Math.max(40, h - padT - padB);
+    const maxV = Math.max(10, ...data.map((d) => Math.max(Number(d.viewers || 0), Number(d.cpm || 0))));
+
+    // Grid lines
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 3; i++) {
+      const y = padT + (plotH * i) / 3;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(w - padR, y);
+      ctx.stroke();
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "11px sans-serif";
+      ctx.fillText(String(Math.round(maxV * (1 - i / 3))), 4, y + 4);
+    }
+
+    const drawSeries = (key, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      data.forEach((pt, idx) => {
+        const x = padL + (data.length === 1 ? plotW / 2 : (idx / (data.length - 1)) * plotW);
+        const y = padT + plotH - (Math.min(maxV, Number(pt[key] || 0)) / maxV) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+
+    drawSeries("viewers", "#25f4ee");
+    drawSeries("cpm", "#fe2c55");
+
+    // Legend
+    ctx.fillStyle = "#25f4ee";
+    ctx.fillRect(w - 195, 6, 10, 10);
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "11px sans-serif";
+    ctx.fillText(currentLang === "en" ? "Viewers" : "İzleyici", w - 180, 15);
+    ctx.fillStyle = "#fe2c55";
+    ctx.fillRect(w - 105, 6, 10, 10);
+    ctx.fillStyle = "#e6edf3";
+    ctx.fillText(currentLang === "en" ? "Msg/Min" : "Yorum/Dk", w - 90, 15);
+  }
+
+  function renderAnalytics(analytics) {
+    if (!analytics) return;
+    if (els.peakViewersVal) els.peakViewersVal.textContent = analytics.peakViewers ?? 0;
+    if (els.totalMessagesVal) els.totalMessagesVal.textContent = analytics.totalMessages ?? 0;
+    drawAnalyticsChart(analytics.series || []);
+
+    if (!els.sessionHistoryWrap) return;
+    const isEn = currentLang === "en";
+    const hist = analytics.history || [];
+    if (hist.length === 0) {
+      els.sessionHistoryWrap.innerHTML = `<p class="empty-state">${isEn ? "No saved sessions yet." : "Henüz kaydedilmiş oturum yok."}</p>`;
+      return;
+    }
+    els.sessionHistoryWrap.innerHTML = `
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>${isEn ? "Channel" : "Kanal"}</th>
+            <th>${isEn ? "Duration" : "Süre"}</th>
+            <th>${isEn ? "Peak Viewers" : "Zirve İzleyici"}</th>
+            <th>💎 ${isEn ? "Diamonds" : "Elmas"}</th>
+            <th>❤️ ${isEn ? "Likes" : "Beğeni"}</th>
+            <th>💬 ${isEn ? "Messages" : "Mesaj"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${hist
+            .map((s) => {
+              const durSec = Math.max(0, Math.round((s.endedAt || 0) - (s.startedAt || 0)));
+              const mins = Math.floor(durSec / 60);
+              const secs = durSec % 60;
+              return `
+                <tr>
+                  <td><strong>${escapeHtml(s.channel)}</strong></td>
+                  <td>${mins}m ${secs}s</td>
+                  <td>${escapeHtml(s.peakViewers)}</td>
+                  <td>${escapeHtml(s.totalDiamonds)}</td>
+                  <td>${escapeHtml(s.totalLikes)}</td>
+                  <td>${escapeHtml(s.totalMessages)}</td>
+                </tr>`;
+            })
+            .join("")}
+        </tbody>
+      </table>`;
+  }
+
   function renderSnapshot(snap) {
     latestSnapshot = snap;
     updateStatusBadge(snap.status);
@@ -676,6 +900,9 @@
     renderPinned(snap.pinned);
     renderLoyalty(snap.loyalty);
     renderGiftRules(snap.giftRules);
+    renderCustomCommands(snap.commands);
+    renderTimers(snap.timers);
+    renderAnalytics(snap.analytics);
     if (snap.giftAlert && snap.giftAlert.seq && snap.giftAlert.seq !== lastGiftAlertSeq) {
       lastGiftAlertSeq = snap.giftAlert.seq;
       if (els.soundEnabledChk?.checked) {
@@ -807,6 +1034,16 @@
     localDemoState.metrics.totalDiamonds = String(Number(localDemoState.metrics.totalDiamonds) + 3);
     localDemoState.metrics.commentsPerMin = String(Number(localDemoState.metrics.commentsPerMin) + 1);
     localDemoState.metrics.likesPerMin = String(Number(localDemoState.metrics.likesPerMin) + 15);
+    const vcNum = Number(localDemoState.metrics.viewers);
+    localDemoState.analytics.peakViewers = Math.max(localDemoState.analytics.peakViewers, vcNum);
+    localDemoState.analytics.totalMessages += 1;
+    localDemoState.analytics.series.push({
+      time: now,
+      viewers: vcNum,
+      cpm: Number(localDemoState.metrics.commentsPerMin),
+      lpm: Number(localDemoState.metrics.likesPerMin),
+    });
+    if (localDemoState.analytics.series.length > 30) localDemoState.analytics.series.shift();
     const dCur = Number(localDemoState.metrics.totalDiamonds);
     const fCur = Number(localDemoState.metrics.followers);
     const lCur = Number(localDemoState.metrics.likes);
@@ -1505,7 +1742,29 @@
   els.ovTtsOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovSoundOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovThemeOpt?.addEventListener("change", updateOverlayBuilderUrl);
+  els.ovFontOpt?.addEventListener("change", updateOverlayBuilderUrl);
+  els.ovAccentOpt?.addEventListener("input", updateOverlayBuilderUrl);
   els.ovScaleOpt?.addEventListener("input", updateOverlayBuilderUrl);
+  els.testFxBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      showToast("Demo: Konfeti FX tetiklendi!");
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/fx"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "confetti" }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Konfeti FX gönderildi!");
+      }
+    } catch {
+      showToast("Konfeti FX gönderilemedi.");
+    }
+  });
   els.copyOverlayUrlBtn?.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(els.generatedOverlayUrl.value);
@@ -1721,6 +1980,193 @@
       }
     } catch {
       showToast("Kural kaydedilemedi.");
+    }
+  });
+
+  els.customCmdForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const command = els.cmdNameInput.value.trim().replace(/^!/, "");
+    const response = els.cmdRespInput.value.trim();
+    if (!command || !response) return;
+    const cooldown = Math.max(0, Number(els.cmdCooldownInput.value || 5));
+    const showOverlay = Boolean(els.cmdOverlayOpt?.checked);
+    if (!isLiveBackend) {
+      localDemoState.commands.push({ command, response, cooldown, showOverlay });
+      els.cmdNameInput.value = "";
+      els.cmdRespInput.value = "";
+      renderSnapshot(localDemoState);
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/commands"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", command, response, cooldown, showOverlay }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        els.cmdNameInput.value = "";
+        els.cmdRespInput.value = "";
+        renderSnapshot(data.snapshot);
+        showToast(`!${command} komutu kaydedildi!`);
+      }
+    } catch {
+      showToast("Komut kaydedilemedi.");
+    }
+  });
+
+  els.timerForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = els.timerTitleInput.value.trim() || "Duyuru";
+    const message = els.timerMessageInput.value.trim();
+    if (!message) return;
+    const intervalSec = Math.max(10, Number(els.timerIntervalInput.value || 180));
+    const enabled = Boolean(els.timerEnabledOpt?.checked);
+    const timer = { id: `timer_${Date.now()}`, title, message, intervalSec, enabled };
+    if (!isLiveBackend) {
+      localDemoState.timers.push(timer);
+      els.timerMessageInput.value = "";
+      renderSnapshot(localDemoState);
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/timers"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", timer }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        els.timerMessageInput.value = "";
+        renderSnapshot(data.snapshot);
+        showToast("Zamanlı duyuru kaydedildi!");
+      }
+    } catch {
+      showToast("Duyuru kaydedilemedi.");
+    }
+  });
+
+  els.sendNowTimerBtn?.addEventListener("click", async () => {
+    const title = els.timerTitleInput.value.trim() || "Duyuru";
+    const message = els.timerMessageInput.value.trim();
+    if (!message || !isLiveBackend) return;
+    try {
+      const resp = await fetch(apiUrl("/api/timers"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "trigger", title, message }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Duyuru Overlay'e gönderildi!");
+      }
+    } catch {
+      showToast("Duyuru gönderilemedi.");
+    }
+  });
+
+  els.saveSessionBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      localDemoState.analytics.history.unshift({
+        id: `demo_${Date.now()}`,
+        channel: localDemoState.username,
+        startedAt: Date.now() / 1000 - 300,
+        endedAt: Date.now() / 1000,
+        peakViewers: localDemoState.analytics.peakViewers,
+        totalLikes: Number(localDemoState.metrics.likes),
+        totalDiamonds: Number(localDemoState.metrics.totalDiamonds),
+        totalMessages: localDemoState.analytics.totalMessages,
+      });
+      renderSnapshot(localDemoState);
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/sessions"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save" }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Yayın oturumu geçmişe kaydedildi!");
+      }
+    } catch {
+      showToast("Oturum kaydedilemedi.");
+    }
+  });
+
+  els.clearSessionsBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      localDemoState.analytics.history = [];
+      renderSnapshot(localDemoState);
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/sessions"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "clear" }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Oturum geçmişi temizlendi.");
+      }
+    } catch {
+      showToast("Geçmiş temizlenemedi.");
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const cmdDel = e.target.closest(".cmd-del-btn");
+    if (cmdDel) {
+      const command = cmdDel.getAttribute("data-cmd");
+      if (!isLiveBackend) {
+        localDemoState.commands = localDemoState.commands.filter((c) => c.command !== command);
+        renderSnapshot(localDemoState);
+        return;
+      }
+      const resp = await fetch(apiUrl("/api/commands"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", command }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+      return;
+    }
+    const timerDel = e.target.closest(".timer-del-btn");
+    if (timerDel) {
+      const id = timerDel.getAttribute("data-id");
+      if (!isLiveBackend) {
+        localDemoState.timers = localDemoState.timers.filter((t) => t.id !== id);
+        renderSnapshot(localDemoState);
+        return;
+      }
+      const resp = await fetch(apiUrl("/api/timers"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+      return;
+    }
+    const timerTrig = e.target.closest(".timer-trig-btn");
+    if (timerTrig && isLiveBackend) {
+      const id = timerTrig.getAttribute("data-id");
+      const resp = await fetch(apiUrl("/api/timers"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "trigger", id }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Duyuru gönderildi!");
+      }
     }
   });
 

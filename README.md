@@ -40,11 +40,12 @@ Connect to a TikTok Live Stream & Receive Events and Full Chat Details
   - `TikTok | OBS Switch Scene` / `OBS Trigger Source`
   - `TikTok | Add Loyalty Points` / `Reset Loyalty Points` (`!puan`, `!top` persisted in SQLite `data/stream_data.db`)
   - `TikTok | Pin Latest Message` / `Unpin Message`
+  - `TikTok | Send Overlay Announcement` (`TriggerTimerAnnouncement`)
 
 ## Web Paneli, OBS Overlay & Bulut (Docker / Render)
-- **Canlı Web Paneli (`TR / EN`):** `python3 web_server.py --port 8080` (veya TouchPortal ile birlikte `python3 main.py --web`) ile başlatılır; canlı sohbet, Top 5 izleyici, yayın hedefleri (Live Goals), oturum lider tablosu, kalıcı sadakat puanı (`!puan`/`!top`), hediye bazlı ses/TTS/OBS tetikleyicileri, canlı anket (`!1`/`!2`), çekiliş (`!katil`), moderasyon filtresi, mesaj/soru sabitleme (`📌`), doğrudan OBS WebSocket v5 kontrolü, JSON/CSV dışa aktarım ve **OBS Overlay URL Oluşturucu** sunar.
-- **OBS Browser Source Overlay (`docs/overlay.html`):** Şeffaf arka planlı OBS yayın ekranı (`?hide=chat|top|stats|alerts|goals|leaderboard|poll|pinned`, `?theme=dark|neon|minimal`, `?scale=0.7..1.5`, `?lang=tr|en`, `?tts=1`, `?sound=1`, `?backend=https://...`, `?demo=1` parametrelerini destekler).
-- **Örnek TouchPortal Sayfası:** `Sample-Pages/TikTok-Live-v107-sample.tpz2` ile yeni aksiyon ve state'leri TouchPortal'a tek tıkla içe aktarabilirsiniz.
+- **Canlı Web Paneli (`TR / EN`):** `python3 web_server.py --port 8080` (veya TouchPortal ile birlikte `python3 main.py --web`) ile başlatılır; canlı sohbet, Top 5 izleyici, yayın hedefleri (Live Goals), oturum lider tablosu, kalıcı sadakat puanı (`!puan`/`!top`), hediye bazlı ses/TTS/OBS tetikleyicileri, **özel `!komut` yanıtları & zamanlı duyurular (Timers)**, **canlı izleyici/yorum grafiği & oturum geçmişi**, canlı anket (`!1`/`!2`), çekiliş (`!katil`), moderasyon filtresi, mesaj/soru sabitleme (`📌`), doğrudan OBS WebSocket v5 kontrolü, JSON/CSV dışa aktarım ve **OBS Overlay URL Oluşturucu** sunar.
+- **OBS Browser Source Overlay (`docs/overlay.html`):** Şeffaf arka planlı OBS yayın ekranı (`?hide=chat|top|stats|alerts|goals|leaderboard|poll|pinned|customalert|fx`, `?theme=dark|neon|minimal`, `?accent=25f4ee`, `?font=sans|rounded|mono|display`, `?scale=0.7..1.5`, `?lang=tr|en`, `?tts=1`, `?sound=1`, `?backend=https://...`, `?demo=1` parametrelerini destekler; büyük hediyeler, çekiliş ve %100 hedef tamamlamada konfeti FX patlatır).
+- **Örnek TouchPortal Sayfası:** `Sample-Pages/TikTok-Live-v110-sample.tpz2` ile aksiyon ve state'leri TouchPortal'a tek tıkla içe aktarabilirsiniz.
 - **GitHub Pages (`docs/`):** Statik katalog + Demo Simülatörü sunar; "Uzak Python Sunucusu URL" alanıyla çalışan bir `web_server.py` örneğine doğrudan bağlanabilir.
 - **Docker / Render:** `Dockerfile` ve `render.yaml` ile bulut sunucularında tek komutla çalıştırılabilir (`docker build -t tiktok-live-web . && docker run -p 8080:8080 tiktok-live-web`).
 

@@ -1,3 +1,8 @@
+v120:
+- Added SQLite-persisted Custom !Command Responses (with cooldowns & overlay alerts) and Scheduled Timers (auto-broadcast + TouchPortal TriggerTimerAnnouncement action).
+- Added OBS Overlay Confetti & Emoji FX canvas bursts (triggered on big gifts, giveaways, gift rules, 100% goal completion, or /api/fx), plus ?accent= and ?font= customization.
+- Added Live Stream Analytics Canvas Chart (viewers & comments/min) and SQLite Session History table with automatic save on stream end.
+
 v110:
 - Added persistent SQLite viewer Loyalty Points (!puan / !top) with TP states/actions and Web Dashboard leaderboard.
 - Added custom Gift Trigger Rules (gift name / min diamonds / custom TTS template / Web Audio sound presets & custom MP3/WAV / OBS scene triggers).

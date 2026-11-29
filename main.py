@@ -179,6 +179,26 @@ class TikTok_Client:
             "customAudio": "",
             "seq": 0,
         }
+        self.last_custom_alert: Dict[str, object] = {
+            "kind": "",
+            "title": "",
+            "text": "",
+            "seq": 0,
+        }
+        self.last_fx: Dict[str, object] = {
+            "kind": "confetti",
+            "seq": 0,
+        }
+
+        # Live Analytics & Session History
+        self.session_started_at: float = time.time()
+        self.peak_viewers: int = 0
+        self.total_messages: int = 0
+        self.analytics_series: deque = deque(maxlen=30)
+        self._custom_cmd_cooldowns: Dict[str, float] = {}
+        self._timer_last_run: Dict[str, float] = {}
+        self._timer_stop = threading.Event()
+        self._timer_thread: Optional[threading.Thread] = None
 
         # Chat Poll state
         self.poll_active: bool = False
@@ -338,6 +358,115 @@ class TikTok_Client:
 
     def get_pinned_state(self) -> Dict[str, object]:
         return dict(self.pinned_message)
+
+    # --- Custom Commands, Timers, FX & Analytics --- #
+    def get_custom_commands(self) -> List[Dict[str, object]]:
+        return self.db.list_custom_commands()
+
+    def save_custom_command(self, cmd_name: str, response_text: str, cooldown_sec: int = 5, show_overlay: bool = True) -> Dict[str, object]:
+        return self.db.save_custom_command(cmd_name, response_text, cooldown_sec, show_overlay)
+
+    def delete_custom_command(self, cmd_name: str) -> None:
+        self.db.delete_custom_command(cmd_name)
+
+    def get_timers(self) -> List[Dict[str, object]]:
+        return self.db.list_timers()
+
+    def save_timer(self, timer: Dict[str, object]) -> Dict[str, object]:
+        saved = self.db.save_timer(timer)
+        self._timer_last_run[saved["id"]] = time.monotonic()
+        return saved
+
+    def delete_timer(self, timer_id: str) -> None:
+        self.db.delete_timer(timer_id)
+        self._timer_last_run.pop(timer_id, None)
+
+    def send_announcement(self, title: str, message: str, kind: str = "timer") -> None:
+        clean_title = str(title or "Duyuru").strip()
+        clean_msg = str(message or "").strip()
+        if not clean_msg:
+            return
+        self.last_custom_alert = {
+            "kind": kind,
+            "title": clean_title,
+            "text": clean_msg,
+            "seq": int(self.last_custom_alert.get("seq", 0)) + 1,
+        }
+        _safe_update_state(f"{PLUGIN_ID}.state.timer.Title", clean_title)
+        _safe_update_state(f"{PLUGIN_ID}.state.timer.Message", clean_msg)
+        self.trigger_bool_event("timerAnnouncement")
+
+    def trigger_timer(self, timer_id: str) -> bool:
+        for t in self.db.list_timers():
+            if t["id"] == timer_id:
+                self._timer_last_run[timer_id] = time.monotonic()
+                self.send_announcement(t["title"], t["message"], "timer")
+                return True
+        return False
+
+    def start_timer_loop(self) -> None:
+        if self._timer_thread and self._timer_thread.is_alive():
+            return
+        self._timer_stop.clear()
+
+        def _loop():
+            while not self._timer_stop.wait(timeout=5.0):
+                now = time.monotonic()
+                for t in self.db.list_timers():
+                    if not t.get("enabled"):
+                        continue
+                    tid = t["id"]
+                    last = self._timer_last_run.get(tid)
+                    if last is None:
+                        self._timer_last_run[tid] = now
+                        continue
+                    if now - last >= max(10, int(t.get("intervalSec") or 180)):
+                        self._timer_last_run[tid] = now
+                        self.send_announcement(t["title"], t["message"], "timer")
+
+        self._timer_thread = threading.Thread(target=_loop, daemon=True)
+        self._timer_thread.start()
+
+    def stop_timer_loop(self) -> None:
+        self._timer_stop.set()
+
+    def trigger_fx(self, kind: str = "confetti") -> Dict[str, object]:
+        self.last_fx = {
+            "kind": str(kind or "confetti"),
+            "seq": int(self.last_fx.get("seq", 0)) + 1,
+        }
+        return dict(self.last_fx)
+
+    def _record_analytics_point(self, viewers: Optional[int] = None) -> None:
+        if viewers is not None:
+            self.prev_viewer_count = max(0, int(viewers))
+            self.peak_viewers = max(self.peak_viewers, self.prev_viewer_count)
+        self.analytics_series.append({
+            "time": time.strftime("%H:%M:%S"),
+            "viewers": self.prev_viewer_count,
+            "cpm": self._prune_and_sum_rate(self._comment_times),
+            "lpm": self._prune_and_sum_rate(self._like_times),
+        })
+
+    def save_current_session(self) -> Dict[str, object]:
+        return self.db.save_session({
+            "channel": self.Username or "Local / Demo",
+            "startedAt": self.session_started_at,
+            "endedAt": time.time(),
+            "peakViewers": self.peak_viewers,
+            "totalLikes": self.current_likes,
+            "totalFollowers": self.current_followers,
+            "totalDiamonds": self.total_diamonds,
+            "totalMessages": self.total_messages,
+        })
+
+    def get_analytics_state(self) -> Dict[str, object]:
+        return {
+            "peakViewers": self.peak_viewers,
+            "totalMessages": self.total_messages,
+            "series": list(self.analytics_series),
+            "history": self.db.list_sessions(20),
+        }
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
@@ -582,6 +711,12 @@ class TikTok_Client:
         self._comment_times.clear()
         self._like_times.clear()
         self._command_last_used.clear()
+        self._custom_cmd_cooldowns.clear()
+        self.session_started_at = time.time()
+        self.peak_viewers = 0
+        self.prev_viewer_count = 0
+        self.total_messages = 0
+        self.analytics_series.clear()
         self.poll_active = False
         self.poll_question = ""
         self.poll_options = ["Option 1", "Option 2"]
@@ -728,6 +863,12 @@ class TikTok_Client:
             self.set_status("Disconnected")
 
     def stop_TikTok_Thread(self) -> None:
+        self.stop_timer_loop()
+        if self.peak_viewers > 0 or self.total_messages > 0 or self.total_diamonds > 0:
+            try:
+                self.save_current_session()
+            except Exception:
+                pass
         with self._lock:
             self.startup = False
             self._stop_event.set()
@@ -894,6 +1035,8 @@ class TikTok_Client:
 
         elif eventType == "Comment":
             self._record_comment_rate()
+            self.total_messages += 1
+            self._record_analytics_point()
             user = getattr(event, "user", None)
             self._record_chatter(user)
             self._award_loyalty(user, 2, msg_delta=1)
@@ -939,6 +1082,26 @@ class TikTok_Client:
                         _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryUser", top_user)
                         _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryPoints", top_pts)
                         self.trigger_bool_event("loyaltyQuery")
+
+                    for cc in self.db.list_custom_commands():
+                        if cc["command"] == cmd_name:
+                            cc_last = self._custom_cmd_cooldowns.get(cmd_name, 0.0)
+                            if now - cc_last >= max(0, int(cc.get("cooldown") or 0)):
+                                self._custom_cmd_cooldowns[cmd_name] = now
+                                nick = str(getattr(user, "nickname", "") if user else "")
+                                resp_text = cc["response"].replace("{user}", nick or "İzleyici")
+                                _safe_update_state(f"{PLUGIN_ID}.state.customCommand.Name", cmd_name)
+                                _safe_update_state(f"{PLUGIN_ID}.state.customCommand.Response", resp_text)
+                                _safe_update_state(f"{PLUGIN_ID}.state.customCommand.User", nick)
+                                self.trigger_bool_event("customCommandTriggered")
+                                if cc.get("showOverlay", True):
+                                    self.last_custom_alert = {
+                                        "kind": "command",
+                                        "title": f"!{cmd_name}",
+                                        "text": resp_text,
+                                        "seq": int(self.last_custom_alert.get("seq", 0)) + 1,
+                                    }
+                            break
 
         elif eventType == "Envelope":
             box_data = getattr(event, "treasure_box_data", None)
@@ -1021,7 +1184,9 @@ class TikTok_Client:
         room_id = getattr(self.tiktok, "room_id", "?") if self.tiktok else "?"
         g_log.info("Connected to Room ID: %s", room_id)
         self.last_error = ""
+        self.session_started_at = time.time()
         self.set_status("Connected")
+        self.start_timer_loop()
         if self.tiktok:
             try:
                 room_info = getattr(self.tiktok, "room_info", None)
@@ -1048,6 +1213,9 @@ class TikTok_Client:
         g_log.info("TikTok Live stream ended.")
         self.startup = False
         self._stop_event.set()
+        self.stop_timer_loop()
+        if self.peak_viewers > 0 or self.total_messages > 0 or self.total_diamonds > 0:
+            self.save_current_session()
         self.set_status("Stream Ended")
         self.trigger_bool_event("liveEnded")
         if self.tiktok:
@@ -1180,7 +1348,9 @@ class TikTok_Client:
 
     async def on_viewercountUpdate(self, event: ViewerUpdateEvent) -> None:
         """Called when the viewer count changes."""
-        _safe_update_state(f"{PLUGIN_ID}.state.viewer_count", getattr(event, "viewer_count", 0))
+        vc = getattr(event, "viewer_count", 0) or 0
+        self._record_analytics_point(int(vc))
+        _safe_update_state(f"{PLUGIN_ID}.state.viewer_count", vc)
         top_viewers = getattr(event, "top_viewers", None) or []
         for idx in range(1, 6):
             if idx <= len(top_viewers):
@@ -1496,11 +1666,19 @@ def onAction(data):
     elif action_id == f"{PLUGIN_ID}.act.UnpinMessage":
         tk.unpin_message()
 
+    elif action_id == f"{PLUGIN_ID}.act.TriggerTimerAnnouncement":
+        if action_data:
+            t_title = (action_data[0].get("value") if len(action_data) > 0 else "Duyuru") or "Duyuru"
+            t_msg = (action_data[1].get("value") if len(action_data) > 1 else "") or ""
+            if t_msg:
+                tk.send_announcement(t_title, t_msg, "timer")
+
 
 # Shutdown handler
 @TPClient.on(TP.TYPES.onShutdown)
 def onShutdown(data):
     g_log.info("Received shutdown event from TP Client.")
+    tk.stop_timer_loop()
     tk.stop_TikTok_Thread()
     tk.obs.disconnect()
 

@@ -13,7 +13,7 @@
       <img src="./TikTokLive.png" alt="TikTokLive" class="brand-logo" />
       <div>
         <h1>TikTok Live Events</h1>
-        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v110</span></p>
+        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v120</span></p>
       </div>
     </div>
     <div class="status-cluster">
@@ -26,6 +26,7 @@
   <nav class="tabs" aria-label="Bölümler">
     <button class="tab-btn active" data-tab="dashboard" data-i18n="tabDashboard">Canlı Panel</button>
     <button class="tab-btn" data-tab="studio" data-i18n="tabStudio">Anket, Çekiliş &amp; OBS</button>
+    <button class="tab-btn" data-tab="analytics" data-i18n="tabAnalytics">Komutlar &amp; Analitik</button>
     <button class="tab-btn" data-tab="catalog" data-i18n="tabCatalog">Event &amp; State Kataloğu</button>
     <button class="tab-btn" data-tab="github" data-i18n="tabGithub">GitHub &amp; Otomasyon</button>
   </nav>
@@ -364,6 +365,8 @@
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="leaderboard" checked /> <span data-i18n="ovLeaderboard">Lider Tablosu</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="chat" checked /> <span data-i18n="ovChat">Sohbet</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="alerts" checked /> <span data-i18n="ovAlerts">Uyarılar</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="customalert" checked /> <span data-i18n="ovCustomAlert">Bot/Duyuru</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="fx" checked /> <span data-i18n="ovFx">Konfeti FX</span></label>
             <label class="toggle-chip"><input type="checkbox" id="ovTtsOpt" /> TTS (?tts=1)</label>
             <label class="toggle-chip"><input type="checkbox" id="ovSoundOpt" /> <span data-i18n="ovSound">Ses (?sound=1)</span></label>
             <select id="ovThemeOpt">
@@ -371,6 +374,16 @@
               <option value="neon">Tema: Neon</option>
               <option value="minimal">Tema: Minimal</option>
             </select>
+            <select id="ovFontOpt">
+              <option value="sans">Font: Sans</option>
+              <option value="rounded">Font: Rounded</option>
+              <option value="mono">Font: Mono</option>
+              <option value="display">Font: Display</option>
+            </select>
+            <label class="toggle-chip">
+              <span data-i18n="ovAccent">Vurgu:</span>
+              <input type="color" id="ovAccentOpt" value="#25f4ee" />
+            </label>
             <label class="toggle-chip">
               <span data-i18n="ovScale">Ölçek:</span>
               <input type="range" id="ovScaleOpt" min="0.7" max="1.5" step="0.1" value="1.0" />
@@ -379,6 +392,7 @@
           </div>
           <div class="backend-form">
             <input id="generatedOverlayUrl" type="url" readonly value="./overlay.html" />
+            <button type="button" id="testFxBtn" class="btn btn-secondary" data-i18n="testFxBtn">Konfeti Test Et</button>
             <button type="button" id="copyOverlayUrlBtn" class="btn btn-secondary" data-i18n="copyUrlBtn">URL Kopyala</button>
             <a id="openGeneratedOverlayBtn" class="btn btn-primary" href="./overlay.html" target="_blank" rel="noopener noreferrer" data-i18n="openPreviewBtn">Önizlemeyi Aç</a>
           </div>
@@ -386,7 +400,81 @@
       </div>
     </section>
 
-    <!-- TAB 3: CATALOG -->
+    <!-- TAB 3: CUSTOM COMMANDS, TIMERS & ANALYTICS -->
+    <section id="tab-analytics" class="tab-panel">
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="cmdPanelTitle">Özel !Komut Yanıtları</h2>
+            <span class="badge">SQLite</span>
+          </div>
+          <form id="customCmdForm" class="stack-form">
+            <div class="inline-row">
+              <input id="cmdNameInput" type="text" placeholder="Komut (örn: dc, insta)" />
+              <input id="cmdCooldownInput" type="number" min="0" value="5" placeholder="Cooldown (sn)" />
+            </div>
+            <input id="cmdRespInput" type="text" placeholder="Yanıt metni (örn: Selam {user}, Discord sunucumuza gel!)" />
+            <div class="inline-row" style="justify-content: space-between; align-items: center;">
+              <label class="toggle-chip"><input type="checkbox" id="cmdOverlayOpt" checked /> <span data-i18n="cmdShowOverlay">Overlay'de göster</span></label>
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="cmdSaveBtn">Komut Kaydet</button>
+            </div>
+          </form>
+          <ul id="customCommandsList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz özel komut eklenmedi.</li>
+          </ul>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="timerPanelTitle">Zamanlı Duyurular (Timers)</h2>
+            <span class="badge">Auto</span>
+          </div>
+          <form id="timerForm" class="stack-form">
+            <div class="inline-row">
+              <input id="timerTitleInput" type="text" placeholder="Başlık (örn: Takip)" />
+              <input id="timerIntervalInput" type="number" min="10" value="180" placeholder="Aralık (sn)" />
+            </div>
+            <input id="timerMessageInput" type="text" placeholder="Duyuru mesajı (örn: Yayını beğenmeyi unutmayın!)" />
+            <div class="inline-row" style="justify-content: space-between; align-items: center;">
+              <label class="toggle-chip"><input type="checkbox" id="timerEnabledOpt" checked /> <span data-i18n="timerEnabled">Aktif</span></label>
+              <div class="inline-row">
+                <button type="button" id="sendNowTimerBtn" class="btn btn-secondary btn-sm" data-i18n="timerSendNowBtn">Şimdi Gönder</button>
+                <button type="submit" class="btn btn-primary btn-sm" data-i18n="timerSaveBtn">Timer Kaydet</button>
+              </div>
+            </div>
+          </form>
+          <ul id="timersList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz zamanlı duyuru yok.</li>
+          </ul>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2 data-i18n="analyticsTitle">Canlı Yayın Analitiği (İzleyici &amp; Yorum/Dk)</h2>
+            <div class="inline-row">
+              <span class="stat-chip"><span data-i18n="peakViewersLbl">Zirve İzleyici:</span> <strong id="peakViewersVal">0</strong></span>
+              <span class="stat-chip"><span data-i18n="totalMessagesLbl">Toplam Mesaj:</span> <strong id="totalMessagesVal">0</strong></span>
+              <button type="button" id="saveSessionBtn" class="btn btn-secondary btn-sm" data-i18n="saveSessionBtn">Oturumu Kaydet</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="analyticsChart" height="190"></canvas>
+          </div>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2 data-i18n="sessionHistoryTitle">Yayın Oturumu Geçmişi</h2>
+            <button type="button" id="clearSessionsBtn" class="btn btn-ghost btn-sm" data-i18n="clearSessionsBtn">Geçmişi Temizle</button>
+          </div>
+          <div id="sessionHistoryWrap" class="history-table-wrap">
+            <p class="empty-state">Henüz kaydedilmiş oturum yok.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 4: CATALOG -->
     <section id="tab-catalog" class="tab-panel">
       <div class="card catalog-toolbar">
         <div class="catalog-stats">

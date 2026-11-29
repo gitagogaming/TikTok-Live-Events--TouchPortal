@@ -164,6 +164,14 @@ class DashboardStore:
         elif event_key == "messagePinned":
             name = self.states.get(f"{PLUGIN_ID}.state.pinned.User", "")
             summary = f"📌 {self.states.get(f'{PLUGIN_ID}.state.pinned.Text', '')}"
+        elif event_key == "customCommandTriggered":
+            name = self.states.get(f"{PLUGIN_ID}.state.customCommand.User", "")
+            cmd = self.states.get(f"{PLUGIN_ID}.state.customCommand.Name", "")
+            resp = self.states.get(f"{PLUGIN_ID}.state.customCommand.Response", "")
+            summary = f"!{cmd} → {resp}".strip()
+        elif event_key == "timerAnnouncement":
+            name = self.states.get(f"{PLUGIN_ID}.state.timer.Title", "Duyuru")
+            summary = self.states.get(f"{PLUGIN_ID}.state.timer.Message", "")
 
         return {
             "kind": event_key,
@@ -274,6 +282,11 @@ class DashboardStore:
             "giftRules": self.client.get_gift_rules() if hasattr(self.client, "get_gift_rules") else [],
             "giftAlert": getattr(self.client, "last_gift_alert", {}),
             "pinned": self.client.get_pinned_state() if hasattr(self.client, "get_pinned_state") else {"active": False},
+            "commands": self.client.get_custom_commands() if hasattr(self.client, "get_custom_commands") else [],
+            "timers": self.client.get_timers() if hasattr(self.client, "get_timers") else [],
+            "customAlert": getattr(self.client, "last_custom_alert", {}),
+            "fxTrigger": getattr(self.client, "last_fx", {}),
+            "analytics": self.client.get_analytics_state() if hasattr(self.client, "get_analytics_state") else {"peakViewers": 0, "totalMessages": 0, "series": [], "history": []},
             "messages": messages,
             "topViewers": top_viewers,
             "events": events_copy,
@@ -312,6 +325,9 @@ def run_demo_burst(client: plugin_main.TikTok_Client) -> None:
             sample_comments.extend(["!1", "!2", "!1"])
         if getattr(client, "giveaway_active", False) and getattr(client, "giveaway_keyword", ""):
             sample_comments.extend([client.giveaway_keyword, client.giveaway_keyword])
+        await client.on_viewercountUpdate(
+            types.SimpleNamespace(viewer_count=random.randint(85, 240), top_viewers=[])
+        )
         await client.on_join(
             types.SimpleNamespace(
                 user=u,
@@ -654,6 +670,85 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 else:
                     self._send_json({"ok": False, "error": "action must be pin, pin_latest, or unpin"}, HTTPStatus.BAD_REQUEST)
                     return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/commands":
+                action = str(body.get("action") or "save").strip().lower()
+                if action == "save":
+                    cmd = str(body.get("command") or "").strip().lstrip("!")
+                    resp = str(body.get("response") or "").strip()
+                    if not cmd or not resp:
+                        self._send_json({"ok": False, "error": "command and response are required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    try:
+                        cd = int(body.get("cooldown") or 5)
+                    except (TypeError, ValueError):
+                        cd = 5
+                    store.client.save_custom_command(cmd, resp, cd, bool(body.get("showOverlay", True)))
+                elif action == "delete":
+                    cmd = str(body.get("command") or "").strip().lstrip("!")
+                    if not cmd:
+                        self._send_json({"ok": False, "error": "command is required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.delete_custom_command(cmd)
+                else:
+                    self._send_json({"ok": False, "error": "action must be save or delete"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/timers":
+                action = str(body.get("action") or "save").strip().lower()
+                if action == "save":
+                    timer_data = body.get("timer") or body
+                    if not str(timer_data.get("message") or "").strip():
+                        self._send_json({"ok": False, "error": "message is required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.save_timer(timer_data)
+                elif action == "delete":
+                    tid = str(body.get("id") or "").strip()
+                    if not tid:
+                        self._send_json({"ok": False, "error": "id is required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.delete_timer(tid)
+                elif action == "trigger":
+                    tid = str(body.get("id") or "").strip()
+                    if tid:
+                        if not store.client.trigger_timer(tid):
+                            self._send_json({"ok": False, "error": "timer not found"}, HTTPStatus.BAD_REQUEST)
+                            return
+                    else:
+                        msg = str(body.get("message") or "").strip()
+                        if not msg:
+                            self._send_json({"ok": False, "error": "id or message required"}, HTTPStatus.BAD_REQUEST)
+                            return
+                        store.client.send_announcement(str(body.get("title") or "Duyuru"), msg, "timer")
+                else:
+                    self._send_json({"ok": False, "error": "action must be save, delete, or trigger"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/sessions":
+                action = str(body.get("action") or "save").strip().lower()
+                if action == "save":
+                    store.client.save_current_session()
+                elif action == "delete":
+                    sid = str(body.get("id") or "").strip()
+                    if sid:
+                        store.client.db.delete_session(sid)
+                elif action == "clear":
+                    store.client.db.clear_sessions()
+                else:
+                    self._send_json({"ok": False, "error": "action must be save, delete, or clear"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/fx":
+                kind = str(body.get("kind") or "confetti").strip()
+                store.client.trigger_fx(kind)
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
                 return
 

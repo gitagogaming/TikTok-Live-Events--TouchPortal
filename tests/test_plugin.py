@@ -699,6 +699,89 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_v120_commands_timers_analytics_and_fx(self):
+        import tempfile
+        import os
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "v120.db")
+            client = plugin_main.TikTok_Client(db_path=db_path)
+            client.Username = "CreatorTR"
+            client.save_custom_command("dc", "Selam {user}, Discord: discord.gg/test", cooldown_sec=60, show_overlay=True)
+            client.save_timer({"id": "t1", "title": "Takip", "message": "Takip etmeyi unutmayin!", "intervalSec": 120, "enabled": True})
+
+            u = types.SimpleNamespace(
+                nickname="AliCan",
+                user_id=777,
+                info=types.SimpleNamespace(followers=100, follow_role=1),
+                avatar=types.SimpleNamespace(urls=[]),
+            )
+            asyncio.run(client.on_viewercountUpdate(types.SimpleNamespace(viewer_count=180, top_viewers=[])))
+            with patch.object(client, "trigger_bool_event") as mock_trig:
+                asyncio.run(client.on_comment(types.SimpleNamespace(user=u, comment="!dc")))
+            mock_trig.assert_any_call("customCommandTriggered")
+            self.assertEqual(client.last_custom_alert["kind"], "command")
+            self.assertIn("AliCan", client.last_custom_alert["text"])
+
+            # Timer trigger
+            self.assertTrue(client.trigger_timer("t1"))
+            self.assertEqual(client.last_custom_alert["kind"], "timer")
+            self.assertEqual(client.last_custom_alert["title"], "Takip")
+
+            # FX trigger & Analytics / Session History
+            fx = client.trigger_fx("confetti")
+            self.assertEqual(fx["seq"], 1)
+            saved = client.save_current_session()
+            self.assertEqual(saved["channel"], "CreatorTR")
+            self.assertEqual(saved["peakViewers"], 180)
+            self.assertEqual(saved["totalMessages"], 1)
+
+            analytics = client.get_analytics_state()
+            self.assertEqual(analytics["peakViewers"], 180)
+            self.assertGreaterEqual(len(analytics["series"]), 1)
+            self.assertEqual(len(analytics["history"]), 1)
+
+    def test_v120_web_endpoints(self):
+        import tempfile
+        import os
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            client = plugin_main.TikTok_Client(db_path=os.path.join(tmpdir, "v120_api.db"))
+            client.Username = "DemoLive"
+            server, store = web_server.start_web_server(host="127.0.0.1", port=0, client=client)
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                for path, payload in [
+                    ("/api/commands", {"action": "save", "command": "insta", "response": "IG: @demo", "cooldown": 10}),
+                    ("/api/timers", {"action": "save", "timer": {"id": "tm1", "title": "Abone", "message": "Begen!", "intervalSec": 60, "enabled": True}}),
+                    ("/api/timers", {"action": "trigger", "id": "tm1"}),
+                    ("/api/fx", {"kind": "confetti"}),
+                    ("/api/sessions", {"action": "save"}),
+                ]:
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}{path}",
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        res = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(res["ok"])
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5) as resp:
+                    snap = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(snap["commands"][0]["command"], "insta")
+                self.assertEqual(snap["timers"][0]["id"], "tm1")
+                self.assertEqual(snap["customAlert"]["title"], "Abone")
+                self.assertEqual(snap["fxTrigger"]["seq"], 1)
+                self.assertEqual(len(snap["analytics"]["history"]), 1)
+            finally:
+                if store.on_state_update in plugin_main.STATE_OBSERVERS:
+                    plugin_main.STATE_OBSERVERS.remove(store.on_state_update)
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

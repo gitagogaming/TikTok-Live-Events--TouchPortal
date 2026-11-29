@@ -2,7 +2,7 @@
   "plugin": {
     "id": "gitago.TikTokLive",
     "name": "TikTokLive Plugin",
-    "version": 110,
+    "version": 120,
     "sdk": 6,
     "configuration": {
       "colorDark": "#23272a",
@@ -2060,12 +2060,110 @@
         }
       ],
       "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.customTimers",
+      "name": "TikTokLive Custom Commands & Timers",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.TriggerTimerAnnouncement",
+          "name": "TikTok | Send Overlay Announcement",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Send a custom announcement banner to the Web Dashboard & OBS Overlay",
+          "format": "Send announcement {$gitago.TikTokLive.act.TriggerTimerAnnouncement.title$}: {$gitago.TikTokLive.act.TriggerTimerAnnouncement.message$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.TriggerTimerAnnouncement.title",
+              "type": "text",
+              "label": "Title",
+              "default": "Duyuru"
+            },
+            {
+              "id": "gitago.TikTokLive.act.TriggerTimerAnnouncement.message",
+              "type": "text",
+              "label": "Message",
+              "default": "Takip etmeyi unutmayın!"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.customCommand.Name",
+          "type": "text",
+          "desc": "TikTok | Custom Command: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.customCommand.Response",
+          "type": "text",
+          "desc": "TikTok | Custom Command: Response",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.customCommand.User",
+          "type": "text",
+          "desc": "TikTok | Custom Command: Triggered By",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.customCommandTriggered",
+          "type": "text",
+          "desc": "TikTok | Custom Command Trigger",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.timer.Title",
+          "type": "text",
+          "desc": "TikTok | Timer: Announcement Title",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.timer.Message",
+          "type": "text",
+          "desc": "TikTok | Timer: Announcement Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.timerAnnouncement",
+          "type": "text",
+          "desc": "TikTok | Timer Announcement Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.customCommandTriggered",
+          "name": "TikTok | Custom Command Responded",
+          "format": "When a custom !command is triggered $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.customCommandTriggered"
+        },
+        {
+          "id": "gitago.TikTokLive.event.timerAnnouncement",
+          "name": "TikTok | Timer Announcement Fired",
+          "format": "When a scheduled announcement fires $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.timerAnnouncement"
+        }
+      ],
+      "connectors": []
     }
   ],
   "stats": {
-    "categoriesCount": 31,
-    "actionsCount": 17,
-    "statesCount": 192,
-    "eventsCount": 23
+    "categoriesCount": 32,
+    "actionsCount": 18,
+    "statesCount": 199,
+    "eventsCount": 25
   }
 }

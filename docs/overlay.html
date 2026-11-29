@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body>
+  <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
   <div class="overlay-root">
     <div id="statsBar" class="stats-pill">
       <span>👁 <strong id="ovViewers">0</strong></span>
@@ -46,6 +47,14 @@
     <div id="alertPopup" class="alert-popup hidden" aria-live="polite">
       <span id="alertKind" class="alert-tag">GIFT</span>
       <div id="alertText" class="alert-text"></div>
+    </div>
+
+    <div id="customAlert" class="goal-card custom-alert hidden" aria-live="polite">
+      <div class="goal-row-head">
+        <span>📢 <strong id="customAlertTitle">Duyuru</strong></span>
+        <span class="badge" id="customAlertBadge">BOT</span>
+      </div>
+      <div id="customAlertText" class="pinned-text"></div>
     </div>
 
     <div id="topStrip" class="top-strip hidden"></div>
