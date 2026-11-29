@@ -1,0 +1,453 @@
+"""Web dashboard server for TikTok Live Events -- TouchPortal.
+
+Serves the web UI from ./docs and exposes a live JSON + SSE API backed by
+TikTok_Client from main.py. Designed to work standalone (without TouchPortal
+Desktop running) or alongside TouchPortal.
+"""
+
+import asyncio
+import json
+import mimetypes
+import os
+import queue
+import random
+import threading
+import time
+import types
+from argparse import ArgumentParser
+from collections import deque
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
+
+import main as plugin_main
+from TPPEntry import PLUGIN_ID
+from scripts.generate_web_data import build_catalog
+
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+DOCS_DIR = os.path.join(ROOT_DIR, "docs")
+
+
+class DashboardStore:
+    """Thread-safe snapshot and SSE broadcaster for plugin state updates."""
+
+    def __init__(self, client: plugin_main.TikTok_Client) -> None:
+        self.client = client
+        self._lock = threading.Lock()
+        self.states: Dict[str, str] = {
+            f"{PLUGIN_ID}.state.plugin_status": "Disconnected",
+        }
+        self.recent_events: deque = deque(maxlen=50)
+        self._subscribers: List[queue.Queue] = []
+
+    def on_state_update(self, state_id: str, value: str) -> None:
+        now_ts = time.strftime("%H:%M:%S")
+        event_record: Optional[Dict[str, Any]] = None
+
+        with self._lock:
+            self.states[state_id] = value
+            short_key = state_id.replace(f"{PLUGIN_ID}.state.", "")
+            if value == "True" and short_key in {
+                "newFollower",
+                "newLike",
+                "newShare",
+                "newMoreShare",
+                "newComment",
+                "newGift",
+                "newJoin",
+                "newEnvelope",
+                "newEmote",
+                "newQuestion",
+                "userRankingUpdate",
+                "rankingUpdate",
+                "micBattleStart",
+                "micBattleUpdate",
+            }:
+                event_record = self._build_event_record(short_key, now_ts)
+                self.recent_events.appendleft(event_record)
+
+            subs = list(self._subscribers)
+
+        payload = {"type": "state", "id": state_id, "value": value, "time": now_ts}
+        for q in subs:
+            self._push_queue(q, payload)
+            if event_record is not None:
+                self._push_queue(q, {"type": "event", "event": event_record})
+
+    def _build_event_record(self, event_key: str, timestamp: str) -> Dict[str, Any]:
+        p = f"{PLUGIN_ID}.state.{event_key}"
+        name = self.states.get(f"{p}.Name", "")
+        summary = ""
+        if event_key == "newComment":
+            summary = self.states.get(f"{p}.Message", "")
+        elif event_key == "newLike":
+            summary = f"+{self.states.get(f'{p}.TimesLiked', '1')} likes"
+        elif event_key == "newGift":
+            summary = f"{self.states.get(f'{p}.TotalGifts', '1')}x {self.states.get(f'{p}.GiftName', 'Gift')}"
+        elif event_key == "newMoreShare":
+            summary = f"Shared to {self.states.get(f'{p}.Amount', '5')}+ viewers"
+        elif event_key == "newEnvelope":
+            summary = f"{self.states.get(f'{p}.Coins', '0')} coins"
+        elif event_key == "newEmote":
+            summary = f"Emote {self.states.get(f'{p}.EmoteID', '')}"
+        elif event_key == "newQuestion":
+            summary = self.states.get(f"{p}.Question", "")
+        elif event_key == "newJoin":
+            through = self.states.get(f"{p}.ThroughShare", "False")
+            summary = "Joined via share link" if through == "True" else "Joined stream"
+        elif event_key == "userRankingUpdate":
+            summary = self.states.get(f"{p}.Label", "") or f"Rank #{self.states.get(f'{p}.Rank', '')}"
+        elif event_key == "rankingUpdate":
+            summary = self.states.get(f"{PLUGIN_ID}.state.rankingUpdate.Label", "")
+        elif event_key in {"micBattleStart", "micBattleUpdate"}:
+            name = self.states.get(f"{PLUGIN_ID}.state.micBattle.Users", "Mic Battle")
+            h1 = self.states.get(f"{PLUGIN_ID}.state.micBattle.Host1.Points", "0")
+            h2 = self.states.get(f"{PLUGIN_ID}.state.micBattle.Host2.Points", "0")
+            summary = f"{self.states.get(f'{PLUGIN_ID}.state.micBattle.Status', '')} ({h1} vs {h2})"
+
+        return {
+            "kind": event_key,
+            "user": name,
+            "summary": summary,
+            "time": timestamp,
+        }
+
+    @staticmethod
+    def _push_queue(q: queue.Queue, item: Dict[str, Any]) -> None:
+        try:
+            q.put_nowait(item)
+        except queue.Full:
+            try:
+                q.get_nowait()
+                q.put_nowait(item)
+            except queue.Empty:
+                pass
+
+    def subscribe(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue(maxsize=200)
+        with self._lock:
+            self._subscribers.append(q)
+        return q
+
+    def unsubscribe(self, q: queue.Queue) -> None:
+        with self._lock:
+            if q in self._subscribers:
+                self._subscribers.remove(q)
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self._lock:
+            states_copy = dict(self.states)
+            events_copy = list(self.recent_events)
+
+        messages = []
+        for idx in range(1, 6):
+            username = states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.Username", "")
+            text = states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.Message", "")
+            if username or text:
+                messages.append({
+                    "slot": idx,
+                    "username": username,
+                    "userId": states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.UserID", ""),
+                    "message": text,
+                    "followers": states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.Followers", ""),
+                    "followerRole": states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.FollowerRole", ""),
+                })
+
+        top_viewers = []
+        for idx in range(1, 6):
+            v_name = states_copy.get(f"{PLUGIN_ID}.state.top_viewer_{idx}.Name", "")
+            coins = states_copy.get(f"{PLUGIN_ID}.state.top_viewer_{idx}.CoinsGiven", "")
+            if v_name or coins:
+                top_viewers.append({
+                    "rank": idx,
+                    "name": v_name,
+                    "userId": states_copy.get(f"{PLUGIN_ID}.state.top_viewer_{idx}.UserID", ""),
+                    "coinsGiven": coins,
+                })
+
+        return {
+            "status": states_copy.get(f"{PLUGIN_ID}.state.plugin_status", "Disconnected"),
+            "username": self.client.Username or "",
+            "isAlive": bool(self.client.isalive),
+            "metrics": {
+                "viewers": states_copy.get(f"{PLUGIN_ID}.state.viewer_count", "0") or "0",
+                "likes": states_copy.get(f"{PLUGIN_ID}.state.like_count", "0") or "0",
+                "followers": states_copy.get(f"{PLUGIN_ID}.state.follower_count", "0") or "0",
+                "shareUrl": states_copy.get(f"{PLUGIN_ID}.state.ShareURL", ""),
+            },
+            "messages": messages,
+            "topViewers": top_viewers,
+            "events": events_copy,
+            "states": states_copy,
+        }
+
+
+def run_demo_burst(client: plugin_main.TikTok_Client) -> None:
+    """Emit realistic sample TikTok Live events through TikTok_Client handlers."""
+
+    def _user(name: str, uid: int, followers: int, role: int = 1):
+        return types.SimpleNamespace(
+            nickname=name,
+            user_id=uid,
+            info=types.SimpleNamespace(followers=followers, follow_role=role),
+            avatar=types.SimpleNamespace(urls=[]),
+        )
+
+    async def _emit():
+        client.set_status("Demo Mode")
+        sample_users = [
+            _user("AyseLive", 1001, 1420, 2),
+            _user("MertGaming", 1002, 580, 1),
+            _user("ZeynepTR", 1003, 9300, 1),
+            _user("KaanTech", 1004, 310, 0),
+        ]
+        u = random.choice(sample_users)
+        sample_comments = [
+            "Yayin harika gidiyor!",
+            "Selamlar herkese 👋",
+            "TouchPortal baglantisi cok akici!",
+            "Hediyeler geliyor 🚀",
+        ]
+        await client.on_join(
+            types.SimpleNamespace(
+                user=u,
+                through_share=random.choice([True, False]),
+                total_viewers=random.randint(85, 240),
+            )
+        )
+        await client.on_comment(
+            types.SimpleNamespace(user=u, comment=random.choice(sample_comments))
+        )
+        await client.on_like(
+            types.SimpleNamespace(
+                user=random.choice(sample_users),
+                likes=random.randint(3, 15),
+                total_likes=random.randint(1200, 9800),
+            )
+        )
+        await client.on_follow(
+            types.SimpleNamespace(
+                user=random.choice(sample_users),
+                total_followers=random.randint(4500, 4900),
+            )
+        )
+        await client.on_gift(
+            types.SimpleNamespace(
+                user=random.choice(sample_users),
+                gift=types.SimpleNamespace(
+                    id=5655,
+                    count=random.choice([1, 5, 10]),
+                    repeat_end=1,
+                    info=types.SimpleNamespace(type=1, name=random.choice(["Rose", "GG", "TikTok"]), diamond_count=1),
+                ),
+            )
+        )
+        await client.on_viewercountUpdate(
+            types.SimpleNamespace(
+                viewer_count=random.randint(90, 260),
+                top_viewers=[
+                    types.SimpleNamespace(user=sample_users[2], coins_given=1450),
+                    types.SimpleNamespace(user=sample_users[0], coins_given=620),
+                    types.SimpleNamespace(user=sample_users[1], coins_given=210),
+                ],
+            )
+        )
+
+    asyncio.run(_emit())
+
+
+def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
+    catalog_cache = build_catalog()
+
+    class DashboardHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            plugin_main.g_log.debug("WebServer: " + (format % args))
+
+        def _send_cors_headers(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+        def _send_json(self, data: Any, status: int = HTTPStatus.OK) -> None:
+            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json_body(self) -> Dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            if length <= 0:
+                return {}
+            raw = self.rfile.read(length)
+            try:
+                return json.loads(raw.decode("utf-8"))
+            except Exception:
+                return {}
+
+        def do_OPTIONS(self) -> None:
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self._send_cors_headers()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            path = urlparse(self.path).path
+
+            if path == "/api/health":
+                self._send_json({"ok": True, "mode": "live-server"})
+                return
+            if path == "/api/catalog":
+                self._send_json(catalog_cache)
+                return
+            if path == "/api/status":
+                self._send_json(store.snapshot())
+                return
+            if path == "/api/events":
+                self._handle_sse()
+                return
+
+            self._serve_static(path)
+
+        def do_POST(self) -> None:
+            path = urlparse(self.path).path
+            body = self._read_json_body()
+
+            if path == "/api/connect":
+                username = str(body.get("username") or "").strip()
+                if not username:
+                    self._send_json({"ok": False, "error": "Username is required"}, HTTPStatus.BAD_REQUEST)
+                    return
+                if store.client.isalive and store.client.Username != username:
+                    store.client.stop_TikTok_Thread()
+                store.client.Username = username
+                store.client.start_thread()
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/disconnect":
+                store.client.stop_TikTok_Thread()
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/demo":
+                run_demo_burst(store.client)
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            self._send_json({"ok": False, "error": "Not found"}, HTTPStatus.NOT_FOUND)
+
+        def _handle_sse(self) -> None:
+            self.send_response(HTTPStatus.OK)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+
+            q = store.subscribe()
+            try:
+                init_payload = json.dumps({"type": "snapshot", "snapshot": store.snapshot()}, ensure_ascii=False)
+                self.wfile.write(f"data: {init_payload}\n\n".encode("utf-8"))
+                self.wfile.flush()
+
+                while True:
+                    try:
+                        item = q.get(timeout=15)
+                        msg = json.dumps(item, ensure_ascii=False)
+                        self.wfile.write(f"data: {msg}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    except queue.Empty:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                store.unsubscribe(q)
+
+        def _serve_static(self, req_path: str) -> None:
+            rel = "index.html" if req_path in ("", "/") else req_path.lstrip("/")
+            norm = os.path.normpath(os.path.join(docs_dir, rel))
+            if not norm.startswith(os.path.abspath(docs_dir)):
+                self.send_error(HTTPStatus.FORBIDDEN)
+                return
+
+            if os.path.isdir(norm):
+                norm = os.path.join(norm, "index.html")
+
+            if not os.path.isfile(norm):
+                # Allow serving root TikTokLive.png as fallback
+                root_asset = os.path.normpath(os.path.join(ROOT_DIR, rel))
+                if rel == "TikTokLive.png" and os.path.isfile(root_asset):
+                    norm = root_asset
+                else:
+                    self.send_error(HTTPStatus.NOT_FOUND)
+                    return
+
+            ctype, _ = mimetypes.guess_type(norm)
+            with open(norm, "rb") as f:
+                content = f.read()
+
+            self.send_response(HTTPStatus.OK)
+            self._send_cors_headers()
+            self.send_header("Content-Type", ctype or "application/octet-stream")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+    return DashboardHandler
+
+
+def start_web_server(
+    host: str = "0.0.0.0",
+    port: int = 8080,
+    client: Optional[plugin_main.TikTok_Client] = None,
+) -> tuple[ThreadingHTTPServer, DashboardStore]:
+    target_client = client or plugin_main.tk
+    store = DashboardStore(target_client)
+    if store.on_state_update not in plugin_main.STATE_OBSERVERS:
+        plugin_main.STATE_OBSERVERS.append(store.on_state_update)
+
+    handler_cls = create_handler(store)
+    ThreadingHTTPServer.allow_reuse_address = True
+    server = ThreadingHTTPServer((host, port), handler_cls)
+    return server, store
+
+
+def main() -> int:
+    parser = ArgumentParser(description="Run the TikTok Live Events web dashboard.")
+    parser.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0)")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("PORT", "8080")),
+        help="HTTP port (default: 8080)",
+    )
+    parser.add_argument("--username", default="", help="Optional TikTok username to auto-connect.")
+    opts = parser.parse_args()
+
+    server, _ = start_web_server(host=opts.host, port=opts.port)
+    if opts.username.strip():
+        plugin_main.tk.Username = opts.username.strip()
+        plugin_main.tk.start_thread()
+
+    print(f"TikTok Live Events Web Dashboard listening on http://{opts.host}:{opts.port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        plugin_main.tk.stop_TikTok_Thread()
+        server.shutdown()
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

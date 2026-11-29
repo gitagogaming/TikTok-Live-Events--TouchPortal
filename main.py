@@ -1,511 +1,802 @@
-## Tik Tok Live Events
+## TikTok Live Events
 
 import asyncio
-from typing import Optional, List, Callable, Dict
-from TikTokLive import TikTokLiveClient
-from TikTokLive.types import FailedConnection, FailedParseUserHTML, FailedFetchRoomInfo, AlreadyConnecting
-from TikTokLive.types.events import CommentEvent, ConnectEvent, FollowEvent, ShareEvent, MoreShareEvent, LikeEvent, JoinEvent, GiftEvent, LiveEndEvent, ViewerUpdateEvent
-from TikTokLive import types
-import threading
-
-import sys
-import time
-
-from TPPEntry import PLUGIN_ID, TP_PLUGIN_INFO, __version__, PLUGIN_NAME
-from TouchPortalAPI.logger import Logger
-from argparse import ArgumentParser
-import TouchPortalAPI as TP
-from collections import deque
 import base64
-import requests
+import sys
+import threading
 import webbrowser
-from update_check import *
+from argparse import ArgumentParser
+from collections import deque
+from typing import Callable, Dict, List, Optional
 
+import requests
+import TouchPortalAPI as TP
+from TouchPortalAPI.logger import Logger
+from TikTokLive import TikTokLiveClient
+from TikTokLive.types import (
+    AlreadyConnected,
+    AlreadyConnecting,
+    FailedConnection,
+    FailedFetchRoomInfo,
+    FailedHTTPRequest,
+    FailedParseUserHTML,
+    InitialCursorMissing,
+    LiveNotFound,
+    WebsocketConnectionFailed,
+)
+from TikTokLive.types.events import (
+    CommentEvent,
+    ConnectEvent,
+    DisconnectEvent,
+    EmoteEvent,
+    EnvelopeEvent,
+    FollowEvent,
+    GiftEvent,
+    JoinEvent,
+    LikeEvent,
+    LiveEndEvent,
+    MicBattleStartEvent,
+    MicBattleUpdateEvent,
+    MoreShareEvent,
+    QuestionEvent,
+    RankingUpdateEvent,
+    ShareEvent,
+    UserRankingUpdateEvent,
+    ViewerUpdateEvent,
+)
 
-## should we add 'emote'.. or Envelope, ranking_update or user_rankingUpdate? would just say when a new top viewer is made..
+from TPPEntry import PLUGIN_ID, PLUGIN_NAME, TP_PLUGIN_INFO, __version__
+from update_check import GITHUB_PLUGIN_NAME, GITHUB_USER_NAME, plugin_update_check
 
-## Need to add 'moreshareEvent' - Event that fires when a user shared the livestream more than 5 users or more than 10 users
-## Consider adding 'EnvelopeEvent' - Event that fires when a user sends a envelope/treasurebox
-## Consider adding 'MicBattleEvent & MicArmiesEvent' - Event that fires when a user starts a mic battle
-loop = asyncio.new_event_loop()
-g_log = Logger(name = PLUGIN_ID)
+g_log = Logger(name=PLUGIN_ID)
+latest_update_tag: Optional[str] = None
 
 try:
     TPClient = TP.Client(
-        pluginId = PLUGIN_ID,  # required ID of this plugin
-        sleepPeriod = 0.05,    # allow more time than default for other processes
-        autoClose = True,      # automatically disconnect when TP sends "closePlugin" message
-        checkPluginId = True,  # validate destination of messages sent to this plugin
-        maxWorkers = 4,        # run up to 4 event handler threads
-        updateStatesOnBroadcast = False,  # do not spam TP with state updates on every page change
+        pluginId=PLUGIN_ID,
+        sleepPeriod=0.05,
+        autoClose=True,
+        checkPluginId=True,
+        maxWorkers=4,
+        updateStatesOnBroadcast=False,
     )
 except Exception as e:
     sys.exit(f"Could not create TP Client, exiting. Error was:\n{repr(e)}")
 
 
+def _extract_avatar_url(user) -> Optional[str]:
+    avatar = getattr(user, "avatar", None)
+    urls = getattr(avatar, "urls", None) or []
+    for url in urls:
+        if "shrink" not in url.lower():
+            return url
+    return urls[0] if urls else None
 
 
+def convert_image_to_base64(image_url: str) -> Optional[str]:
+    try:
+        response = requests.get(image_url, timeout=5)
+        if response.status_code == 200:
+            return base64.b64encode(response.content).decode("ascii")
+        g_log.warning(f"Failed to download image from {image_url}. Status Code: {response.status_code}")
+        return None
+    except requests.RequestException as e:
+        g_log.warning(f"Error downloading image from {image_url}: {e}")
+        return None
 
-def handleSettings(settings, on_connect=False):
-    settings = { list(settings[i])[0] : list(settings[i].values())[0] for i in range(len(settings)) }
-    autoConnect = settings.get('Auto Connect', False)
-    tk.Username = settings.get('TikTok Username')
-    if autoConnect == "True":
-        if tk.Username != "":
-            tk.startup = True
-            tk.set_client(tk.Username)
-            run_tk()
-            tk.isalive = True
-    
 
-#--- On Startup ---#
+STATE_OBSERVERS: List[Callable[[str, str], None]] = []
+
+
+def _notify_observers(state_id: str, value: str) -> None:
+    for cb in list(STATE_OBSERVERS):
+        try:
+            cb(state_id, value)
+        except Exception as e:
+            g_log.debug(f"State observer error: {e}")
+
+
+def _emit_tp_state(state_id: str, value: str) -> None:
+    try:
+        is_conn_fn = getattr(TPClient, "isConnected", None)
+        if not callable(is_conn_fn) or is_conn_fn():
+            TPClient.stateUpdate(state_id, value)
+    except Exception as e:
+        g_log.debug(f"TP stateUpdate skipped for {state_id}: {e}")
+    _notify_observers(state_id, value)
+
+
+def _safe_update_state(state_id: str, value) -> None:
+    _emit_tp_state(state_id, "" if value is None else str(value))
+
+
+class TikTok_Client:
+    def __init__(self) -> None:
+        self.tiktok: Optional[TikTokLiveClient] = None
+        self.isalive: bool = False
+        self.startup: bool = False
+        self.Username: Optional[str] = None
+        self.thread: Optional[threading.Thread] = None
+        self._stop_event = threading.Event()
+        self._lock = threading.Lock()
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self.prev_viewer_count: int = 0
+        self.last_5_messages = deque(maxlen=5)
+        self._avatar_cache: Dict[str, str] = {}
+
+    def set_status(self, status: str) -> None:
+        _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
+
+    def set_client(self, tiktok_channel: str, loop: Optional[asyncio.AbstractEventLoop] = None) -> TikTokLiveClient:
+        self.tiktok = TikTokLiveClient(
+            tiktok_channel,
+            loop=loop,
+            process_initial_data=False,
+        )
+        g_log.info("Adding Listeners")
+
+        self.tiktok.add_listener("comment", self.on_comment)
+        self.tiktok.add_listener("follow", self.on_follow)
+        self.tiktok.add_listener("like", self.on_like)
+        self.tiktok.add_listener("share", self.on_share)
+        self.tiktok.add_listener("more_share", self.on_more_share)
+        self.tiktok.add_listener("join", self.on_join)
+        self.tiktok.add_listener("gift", self.on_gift)
+        self.tiktok.add_listener("envelope", self.on_envelope)
+        self.tiktok.add_listener("emote", self.on_emote)
+        self.tiktok.add_listener("question", self.on_question)
+        self.tiktok.add_listener("user_ranking_update", self.on_user_ranking_update)
+        self.tiktok.add_listener("ranking_update", self.on_ranking_update)
+        self.tiktok.add_listener("mic_battle_start", self.on_mic_battle_start)
+        self.tiktok.add_listener("mic_battle_update", self.on_mic_battle_update)
+        self.tiktok.add_listener("viewer_update", self.on_viewercountUpdate)
+        self.tiktok.add_listener("connect", self.on_connect)
+        self.tiktok.add_listener("disconnect", self.on_disconnect)
+        self.tiktok.add_listener("live_end", self.on_live_end)
+        g_log.info("Starting TikTok Live Chat")
+        return self.tiktok
+
+    def start_thread(self) -> None:
+        with self._lock:
+            if self.isalive and self.thread and self.thread.is_alive():
+                g_log.info("TikTok thread is already running.")
+                return
+            if not self.Username:
+                g_log.warning("Cannot start TikTok thread: TikTok Username is not set.")
+                self.set_status("Username Not Set")
+                return
+            self._stop_event.clear()
+            self.startup = True
+            self.isalive = True
+            self.thread = threading.Thread(target=self.start_tiktok, daemon=True)
+            g_log.info("Starting TikTok thread.")
+            self.thread.start()
+
+    def start_tiktok(self) -> None:
+        max_retry_interval = 45
+        min_retry_interval = 2
+        retry_attempt = 0
+
+        try:
+            while self.startup and not self._stop_event.is_set():
+                thread_loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(thread_loop)
+                self._loop = thread_loop
+                try:
+                    self.set_status("Connecting")
+                    client = self.set_client(self.Username, loop=thread_loop)
+                    client.run()
+                    if not self.startup or self._stop_event.is_set():
+                        break
+                    self.set_status("Disconnected")
+                except (
+                    FailedConnection,
+                    FailedParseUserHTML,
+                    FailedFetchRoomInfo,
+                    LiveNotFound,
+                    InitialCursorMissing,
+                    WebsocketConnectionFailed,
+                    FailedHTTPRequest,
+                ) as e:
+                    g_log.info(f"Unable to connect to TikTok (user may be offline). Trying Again... ({e})")
+                    self.set_status("Offline / Retrying")
+                except (AlreadyConnecting, AlreadyConnected):
+                    g_log.info("Already connecting/connected, retrying...")
+                except Exception as e:
+                    g_log.error(f"Unexpected error in TikTok client loop: {e}")
+                    self.set_status("Error")
+                finally:
+                    self._loop = None
+                    try:
+                        pending = asyncio.all_tasks(thread_loop)
+                        for task in pending:
+                            task.cancel()
+                        if pending:
+                            thread_loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                        thread_loop.close()
+                    except Exception:
+                        pass
+
+                if not self.startup or self._stop_event.is_set():
+                    break
+
+                retry_attempt += 1
+                retry_interval = min(min_retry_interval + retry_attempt, max_retry_interval)
+                self._stop_event.wait(timeout=retry_interval)
+        finally:
+            self.isalive = False
+            self.set_status("Disconnected")
+
+    def stop_TikTok_Thread(self) -> None:
+        with self._lock:
+            self.startup = False
+            self._stop_event.set()
+            client = self.tiktok
+            loop = self._loop
+            self.tiktok = None
+
+        if client is not None:
+            try:
+                client.remove_all_listeners()
+            except Exception as e:
+                g_log.debug(f"Error removing TikTok listeners: {e}")
+            try:
+                if loop is not None and loop.is_running():
+                    def _shutdown_on_loop():
+                        try:
+                            client.stop()
+                        except Exception:
+                            pass
+                        for task in asyncio.all_tasks(loop):
+                            task.cancel()
+
+                    loop.call_soon_threadsafe(_shutdown_on_loop)
+                else:
+                    client.stop()
+            except Exception as e:
+                g_log.debug(f"Error stopping TikTok client: {e}")
+
+        if self.thread and self.thread.is_alive() and threading.current_thread() is not self.thread:
+            self.thread.join(timeout=3)
+
+        self.isalive = False
+        self.set_status("Disconnected")
+        g_log.info("THE TIKTOK LIVE CHAT HAS BEEN STOPPED")
+
+    async def _get_image_base64(self, image_url: Optional[str]) -> Optional[str]:
+        if not image_url:
+            return None
+        if image_url in self._avatar_cache:
+            return self._avatar_cache[image_url]
+        base64_data = await asyncio.to_thread(convert_image_to_base64, image_url)
+        if base64_data:
+            if len(self._avatar_cache) >= 100:
+                self._avatar_cache.pop(next(iter(self._avatar_cache)))
+            self._avatar_cache[image_url] = base64_data
+        return base64_data
+
+    async def update_userAvatar(self, user, state_prefix: str) -> None:
+        image_url = _extract_avatar_url(user)
+        base64_data = await self._get_image_base64(image_url)
+        if base64_data:
+            _safe_update_state(f"{PLUGIN_ID}.state.{state_prefix}.Avatar", base64_data)
+
+    async def update_userStates(self, user, state_prefix: str) -> None:
+        """Updates the basic user info for specified event & userAvatar."""
+        if user is None:
+            return
+        user_info = getattr(user, "info", None)
+        _safe_update_state(f"{PLUGIN_ID}.state.{state_prefix}.Name", getattr(user, "nickname", ""))
+        _safe_update_state(f"{PLUGIN_ID}.state.{state_prefix}.UserID", getattr(user, "user_id", ""))
+        _safe_update_state(
+            f"{PLUGIN_ID}.state.{state_prefix}.Followers",
+            getattr(user_info, "followers", "") if user_info else "",
+        )
+        await self.update_userAvatar(user, state_prefix)
+
+    def trigger_bool_event(self, state_name: str) -> None:
+        state_id = f"{PLUGIN_ID}.state.{state_name}"
+        _emit_tp_state(state_id, "True")
+        _emit_tp_state(state_id, "False")
+
+    async def update_message_states(self) -> None:
+        for index, message in enumerate(self.last_5_messages, start=1):
+            _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.Username", message.get("nickname", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.Message", message.get("comment", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.UserID", message.get("user_id", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.Followers", message.get("followers", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.FollowerRole", message.get("follow_role", ""))
+            avatar_b64 = await self._get_image_base64(message.get("avatar_url"))
+            if avatar_b64:
+                _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.Avatar", avatar_b64)
+
+    async def update_states_from_events(self, event, eventType: str) -> None:
+        if eventType == "Like":
+            _safe_update_state(f"{PLUGIN_ID}.state.like_count", getattr(event, "total_likes", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.newLike.TimesLiked", getattr(event, "likes", ""))
+            await self.update_userStates(getattr(event, "user", None), "newLike")
+            self.trigger_bool_event("newLike")
+
+        elif eventType == "Gift":
+            gift = getattr(event, "gift", None)
+            gift_info = getattr(gift, "info", None) if gift else None
+            _safe_update_state(f"{PLUGIN_ID}.state.newGift.GiftID", getattr(gift, "id", "") if gift else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.newGift.TotalGifts", getattr(gift, "count", "") if gift else "")
+            _safe_update_state(
+                f"{PLUGIN_ID}.state.newGift.GiftName",
+                getattr(gift_info, "name", "") if gift_info else "",
+            )
+            _safe_update_state(
+                f"{PLUGIN_ID}.state.newGift.DiamondCount",
+                getattr(gift_info, "diamond_count", "") if gift_info else "",
+            )
+            await self.update_userStates(getattr(event, "user", None), "newGift")
+            self.trigger_bool_event("newGift")
+
+        elif eventType == "Follower":
+            _safe_update_state(f"{PLUGIN_ID}.state.follower_count", getattr(event, "total_followers", ""))
+            await self.update_userStates(getattr(event, "user", None), "newFollower")
+            self.trigger_bool_event("newFollower")
+
+        elif eventType == "Share":
+            await self.update_userStates(getattr(event, "user", None), "newShare")
+            self.trigger_bool_event("newShare")
+
+        elif eventType == "MoreShare":
+            _safe_update_state(f"{PLUGIN_ID}.state.newMoreShare.Amount", getattr(event, "amount", ""))
+            await self.update_userStates(getattr(event, "user", None), "newMoreShare")
+            self.trigger_bool_event("newMoreShare")
+
+        elif eventType == "Join":
+            _safe_update_state(f"{PLUGIN_ID}.state.newJoin.ThroughShare", getattr(event, "through_share", False))
+            if getattr(event, "total_viewers", None) is not None:
+                _safe_update_state(f"{PLUGIN_ID}.state.viewer_count", event.total_viewers)
+            await self.update_userStates(getattr(event, "user", None), "newJoin")
+            self.trigger_bool_event("newJoin")
+
+        elif eventType == "Comment":
+            _safe_update_state(f"{PLUGIN_ID}.state.newComment.Message", getattr(event, "comment", ""))
+            await self.update_userStates(getattr(event, "user", None), "newComment")
+            self.trigger_bool_event("newComment")
+
+        elif eventType == "Envelope":
+            box_data = getattr(event, "treasure_box_data", None)
+            _safe_update_state(
+                f"{PLUGIN_ID}.state.newEnvelope.Coins",
+                getattr(box_data, "coins", "") if box_data else "",
+            )
+            await self.update_userStates(getattr(event, "treasure_box_user", None), "newEnvelope")
+            self.trigger_bool_event("newEnvelope")
+
+        elif eventType == "Emote":
+            emote = getattr(event, "emote", None)
+            emote_img = getattr(emote, "image", None) if emote else None
+            _safe_update_state(
+                f"{PLUGIN_ID}.state.newEmote.EmoteID",
+                getattr(emote, "emote_id", "") if emote else "",
+            )
+            emote_url = getattr(emote_img, "url", None) if emote_img else None
+            emote_b64 = await self._get_image_base64(emote_url)
+            if emote_b64:
+                _safe_update_state(f"{PLUGIN_ID}.state.newEmote.EmoteImage", emote_b64)
+            await self.update_userStates(getattr(event, "user", None), "newEmote")
+            self.trigger_bool_event("newEmote")
+
+        elif eventType == "Question":
+            _safe_update_state(f"{PLUGIN_ID}.state.newQuestion.Question", getattr(event, "question", ""))
+            await self.update_userStates(getattr(event, "user", None), "newQuestion")
+            self.trigger_bool_event("newQuestion")
+
+        elif eventType == "UserRanking":
+            user = getattr(event, "user", None)
+            _safe_update_state(
+                f"{PLUGIN_ID}.state.userRankingUpdate.Name",
+                getattr(user, "nickname", "") if user else "",
+            )
+            _safe_update_state(
+                f"{PLUGIN_ID}.state.userRankingUpdate.UserID",
+                getattr(user, "user_id", "") if user else "",
+            )
+            _safe_update_state(f"{PLUGIN_ID}.state.userRankingUpdate.Rank", getattr(event, "rank", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.userRankingUpdate.Label", getattr(event, "label", ""))
+            self.trigger_bool_event("userRankingUpdate")
+
+        elif eventType == "RankingUpdate":
+            _safe_update_state(f"{PLUGIN_ID}.state.rankingUpdate.Type", getattr(event, "type", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.rankingUpdate.Rank", getattr(event, "rank", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.rankingUpdate.Label", getattr(event, "label", ""))
+            self.trigger_bool_event("rankingUpdate")
+
+        elif eventType == "MicBattleStart":
+            users = getattr(event, "battle_users", None) or []
+            names = ", ".join(filter(None, [getattr(u, "nickname", "") for u in users]))
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Status", "Ongoing")
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Users", names)
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host1.UserID", getattr(users[0], "user_id", "") if len(users) > 0 else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host1.Points", "0" if len(users) > 0 else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host2.UserID", getattr(users[1], "user_id", "") if len(users) > 1 else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host2.Points", "0" if len(users) > 1 else "")
+            self.trigger_bool_event("micBattleStart")
+
+        elif eventType == "MicBattleUpdate":
+            status_code = getattr(event, "battle_status", None)
+            if status_code == 1:
+                status_text = "Ongoing"
+            elif status_code == 2:
+                status_text = "Ended"
+            else:
+                status_text = str(status_code) if status_code is not None else ""
+            armies = getattr(event, "battle_armies", None) or []
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Status", status_text)
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host1.UserID", getattr(armies[0], "host_user_id", "") if len(armies) > 0 else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host1.Points", getattr(armies[0], "points", "") if len(armies) > 0 else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host2.UserID", getattr(armies[1], "host_user_id", "") if len(armies) > 1 else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host2.Points", getattr(armies[1], "points", "") if len(armies) > 1 else "")
+            self.trigger_bool_event("micBattleUpdate")
+
+    async def on_connect(self, event: ConnectEvent) -> None:
+        """When the Streamer connects to TikTok Live Chat."""
+        room_id = getattr(self.tiktok, "room_id", "?") if self.tiktok else "?"
+        g_log.info("Connected to Room ID: %s", room_id)
+        self.set_status("Connected")
+        if self.tiktok:
+            try:
+                room_info = getattr(self.tiktok, "room_info", None)
+                if not isinstance(room_info, dict):
+                    room_info = await self.tiktok.retrieve_room_info()
+                if isinstance(room_info, dict) and room_info.get("share_url"):
+                    _safe_update_state(f"{PLUGIN_ID}.state.ShareURL", room_info["share_url"])
+            except Exception as e:
+                g_log.debug(f"Could not retrieve room info on connect: {e}")
+
+    async def on_disconnect(self, event: DisconnectEvent) -> None:
+        """When the client disconnects from TikTok Live Chat."""
+        g_log.info("Disconnected from TikTok Live Chat")
+        self.set_status("Disconnected")
+
+    async def on_live_end(self, event: LiveEndEvent) -> None:
+        """When the livestream ends."""
+        g_log.info("TikTok Live stream ended.")
+        self.startup = False
+        self._stop_event.set()
+        self.set_status("Stream Ended")
+        if self.tiktok:
+            try:
+                self.tiktok.stop()
+            except Exception as e:
+                g_log.debug(f"Error stopping client on live_end: {e}")
+
+    async def on_comment(self, event: CommentEvent) -> None:
+        """Called when a comment is received."""
+        user = getattr(event, "user", None)
+        user_info = getattr(user, "info", None) if user else None
+        nickname = getattr(user, "nickname", "") if user else ""
+        comment = getattr(event, "comment", "") or ""
+        g_log.debug(f"{nickname} -> {comment}")
+
+        self.last_5_messages.append({
+            "nickname": nickname,
+            "comment": comment,
+            "user_id": getattr(user, "user_id", "") if user else "",
+            "followers": getattr(user_info, "followers", "") if user_info else "",
+            "follow_role": getattr(user_info, "follow_role", "") if user_info else "",
+            "avatar_url": _extract_avatar_url(user) if user else None,
+        })
+        await self.update_message_states()
+        await self.update_states_from_events(event, "Comment")
+
+    async def on_follow(self, event: FollowEvent) -> None:
+        """When a user follows the stream."""
+        user_id = getattr(getattr(event, "user", None), "user_id", "?")
+        g_log.debug(f"{user_id} followed!")
+        await self.update_states_from_events(event, "Follower")
+
+    async def on_like(self, event: LikeEvent) -> None:
+        """When a user likes the stream."""
+        user_id = getattr(getattr(event, "user", None), "user_id", "?")
+        g_log.debug(f"{user_id} liked the stream {event.likes} times, total likes: {event.total_likes}")
+        await self.update_states_from_events(event, "Like")
+
+    async def on_share(self, event: ShareEvent) -> None:
+        """When a user shares the stream."""
+        user_id = getattr(getattr(event, "user", None), "user_id", "?")
+        g_log.debug(f"{user_id} shared the stream!")
+        await self.update_states_from_events(event, "Share")
+
+    async def on_more_share(self, event: MoreShareEvent) -> None:
+        """When a user shares the stream with more than 5/10 people."""
+        user_id = getattr(getattr(event, "user", None), "user_id", "?")
+        g_log.debug(f"{user_id} shared the stream to {event.amount}+ people!")
+        await self.update_states_from_events(event, "MoreShare")
+
+    async def on_join(self, event: JoinEvent) -> None:
+        """When a user joins the room."""
+        user_id = getattr(getattr(event, "user", None), "user_id", "?")
+        g_log.debug(f"{user_id} joined the stream!")
+        await self.update_states_from_events(event, "Join")
+
+    async def on_gift(self, event: GiftEvent) -> None:
+        """When a gift is sent to user."""
+        gift = getattr(event, "gift", None)
+        gift_info = getattr(gift, "info", None) if gift else None
+        user_id = getattr(getattr(event, "user", None), "user_id", "?")
+        gift_type = getattr(gift_info, "type", None) if gift_info else None
+        gift_name = getattr(gift_info, "name", "") if gift_info else ""
+        repeat_end = getattr(gift, "repeat_end", 0) if gift else 0
+        count = getattr(gift, "count", 1) if gift else 1
+
+        if gift_type == 1:
+            if repeat_end != 1:
+                g_log.debug(f"{user_id} is streaking {count}x \"{gift_name}\"")
+                return
+            g_log.debug(f"{user_id} sent {count}x \"{gift_name}\"")
+        else:
+            g_log.debug(f"{user_id} sent \"{gift_name}\"")
+
+        await self.update_states_from_events(event, "Gift")
+
+    async def on_envelope(self, event: EnvelopeEvent) -> None:
+        """When a user sends a treasure box / envelope."""
+        g_log.debug("Received envelope event")
+        await self.update_states_from_events(event, "Envelope")
+
+    async def on_emote(self, event: EmoteEvent) -> None:
+        """When a subscriber sends an emote."""
+        g_log.debug("Received emote event")
+        await self.update_states_from_events(event, "Emote")
+
+    async def on_question(self, event: QuestionEvent) -> None:
+        """When a viewer asks a Q&A question."""
+        g_log.debug(f"Received question: {getattr(event, 'question', '')}")
+        await self.update_states_from_events(event, "Question")
+
+    async def on_user_ranking_update(self, event: UserRankingUpdateEvent) -> None:
+        """When a user ranking updates."""
+        g_log.debug(f"User ranking update: rank={getattr(event, 'rank', '')}")
+        await self.update_states_from_events(event, "UserRanking")
+
+    async def on_ranking_update(self, event: RankingUpdateEvent) -> None:
+        """When stream ranking updates."""
+        g_log.debug(f"Stream ranking update: rank={getattr(event, 'rank', '')}")
+        await self.update_states_from_events(event, "RankingUpdate")
+
+    async def on_mic_battle_start(self, event: MicBattleStartEvent) -> None:
+        """When a mic battle starts."""
+        g_log.debug("Mic battle started")
+        await self.update_states_from_events(event, "MicBattleStart")
+
+    async def on_mic_battle_update(self, event: MicBattleUpdateEvent) -> None:
+        """When mic battle scores update."""
+        g_log.debug(f"Mic battle update: status={getattr(event, 'battle_status', '')}")
+        await self.update_states_from_events(event, "MicBattleUpdate")
+
+    async def on_viewercountUpdate(self, event: ViewerUpdateEvent) -> None:
+        """Called when the viewer count changes."""
+        _safe_update_state(f"{PLUGIN_ID}.state.viewer_count", getattr(event, "viewer_count", 0))
+        top_viewers = getattr(event, "top_viewers", None) or []
+        for idx in range(1, 6):
+            if idx <= len(top_viewers):
+                viewer = top_viewers[idx - 1]
+                viewer_user = getattr(viewer, "user", None)
+                _safe_update_state(
+                    f"{PLUGIN_ID}.state.top_viewer_{idx}.Name",
+                    getattr(viewer_user, "nickname", "") if viewer_user else "",
+                )
+                _safe_update_state(
+                    f"{PLUGIN_ID}.state.top_viewer_{idx}.UserID",
+                    getattr(viewer_user, "user_id", "") if viewer_user else "",
+                )
+                _safe_update_state(
+                    f"{PLUGIN_ID}.state.top_viewer_{idx}.CoinsGiven",
+                    getattr(viewer, "coins_given", ""),
+                )
+            else:
+                _safe_update_state(f"{PLUGIN_ID}.state.top_viewer_{idx}.Name", "")
+                _safe_update_state(f"{PLUGIN_ID}.state.top_viewer_{idx}.UserID", "")
+                _safe_update_state(f"{PLUGIN_ID}.state.top_viewer_{idx}.CoinsGiven", "")
+
+
+tk = TikTok_Client()
+
+
+def handleSettings(settings, on_connect: bool = False) -> None:
+    parsed = {}
+    for item in settings:
+        parsed.update(item)
+
+    new_username = (parsed.get("TikTok Username") or "").strip()
+    auto_connect = str(parsed.get("Auto Connect", "False")).strip().lower() == "true"
+
+    username_changed = new_username != (tk.Username or "")
+    tk.Username = new_username
+
+    if tk.isalive and username_changed:
+        tk.stop_TikTok_Thread()
+
+    if auto_connect and tk.Username:
+        tk.start_thread()
+
+
+# --- On Startup --- #
 @TPClient.on(TP.TYPES.onConnect)
 def onConnect(data):
+    global latest_update_tag
     g_log.info(f"Connected to TP v{data.get('tpVersionString', '?')}, plugin v{data.get('pluginVersion', '?')}.")
     g_log.debug(f"Connection: {data}")
-    if settings := data.get('settings'):
+    tk.set_status("Disconnected")
+
+    if settings := data.get("settings"):
         handleSettings(settings, True)
 
-        ## Checking for Updates
     try:
-        github_check, message = plugin_update_check(str(data['pluginVersion']))
-        if github_check == True:
+        github_check, message = plugin_update_check(str(data.get("pluginVersion", __version__)))
+        if github_check:
+            latest_update_tag = github_check
             TPClient.showNotification(
-                notificationId= f"{PLUGIN_ID}.TP.Plugins.Update_Check",
+                notificationId=f"{PLUGIN_ID}.TP.Plugins.Update_Check",
                 title=f"{PLUGIN_NAME} {github_check} is available",
-                msg=f"A new version of {PLUGIN_NAME} is available and ready to Download.\nThis may include Bug Fixes and or New Features\n\nPatch Notes\n{message} ",
-                options= [{
-                "id":f"{PLUGIN_ID}.tp.update.download",
-                "title":"Click to Update!"
-            }])
-    except:
-        print("Error Checking for Updates")
-        
-    
+                msg=(
+                    f"A new version of {PLUGIN_NAME} is available and ready to Download.\n"
+                    f"This may include Bug Fixes and or New Features\n\nPatch Notes\n{message}"
+                ),
+                options=[{
+                    "id": f"{PLUGIN_ID}.tp.update.download",
+                    "title": "Click to Update!",
+                }],
+            )
+    except Exception as e:
+        g_log.warning(f"Error Checking for Updates: {e}")
 
-#--- Settings handler ---#
+
+# --- Settings handler --- #
 @TPClient.on(TP.TYPES.onSettingUpdate)
 def onSettingUpdate(data):
     g_log.debug(f"Settings: {data}")
-    if (settings := data.get('values')):
+    if settings := data.get("values"):
         handleSettings(settings, False)
-
 
 
 @TPClient.on(TP.TYPES.onListChange)
 def listChangeAction(data):
-    print(data)
+    g_log.debug(f"ListChange: {data}")
+
 
 @TPClient.on(TP.TYPES.onNotificationOptionClicked)
-def onNoticationClicked(data):
-    if data['optionId'] == f'{PLUGIN_ID}.tp.update.download':
-        github_check = TouchPortalAPI.Tools.updateCheck(GITHUB_USER_NAME, GITHUB_PLUGIN_NAME)
-        url = f"https://github.com/{GITHUB_USER_NAME}/{GITHUB_PLUGIN_NAME}/releases/tag/{github_check}"
-        webbrowser.open(url, new=0, autoraise=True)
+def onNotificationClicked(data):
+    if data.get("optionId") == f"{PLUGIN_ID}.tp.update.download":
+        try:
+            tag = latest_update_tag or TP.Tools.updateCheck(GITHUB_USER_NAME, GITHUB_PLUGIN_NAME)
+            url = f"https://github.com/{GITHUB_USER_NAME}/{GITHUB_PLUGIN_NAME}/releases/tag/{tag}"
+            webbrowser.open(url, new=0, autoraise=True)
+        except Exception as e:
+            g_log.warning(f"Failed to open update release URL: {e}")
 
 
-#--- Action handler ---#
+# --- Action handler --- #
 @TPClient.on(TP.TYPES.onAction)
 def onAction(data):
     g_log.debug(f"Action: {data}")
-    if data['actionId'] == PLUGIN_ID + ".act.Connect":
-        if data['data'][0]['value'] == "Disconnect":         
+    if data.get("actionId") == f"{PLUGIN_ID}.act.Connect":
+        action_data = data.get("data") or []
+        if not action_data:
+            return
+        value = action_data[0].get("value")
+        if value == "Disconnect":
             tk.stop_TikTok_Thread()
-       
-        if data['data'][0]['value'] == "Connect":
-            if tk.Username != "":
-                tk.startup = True
-                tk.set_client(tk.Username)
-                run_tk()
-                tk.isalive = True
+        elif value == "Connect":
+            tk.start_thread()
 
 
 # Shutdown handler
 @TPClient.on(TP.TYPES.onShutdown)
 def onShutdown(data):
-    g_log.info('Received shutdown event from TP Client.')
-    # We do not need to disconnect manually because we used `autoClose = True`
+    g_log.info("Received shutdown event from TP Client.")
+    tk.stop_TikTok_Thread()
 
 
+def run_tk() -> None:
+    """Backward-compatible wrapper to start the TikTok client thread."""
+    tk.start_thread()
 
 
-
-
-
-
-
-
-class TikTok_Client:
-    def __init__(self,) -> None:
-        self.tiktok: TikTokLiveClient = None
-        self.isalive = False
-        self.startup = False
-        self.Username = None
-        self.thread = None
-        self.prev_viewer_count = 0
-        self.last_5_messages = deque(maxlen=5)
-
-
-    def set_client(self, tiktok_channel):
-        self.tiktok = TikTokLiveClient(tiktok_channel, **{
-            "process_initial_data": False  # Spams cached messages on start, must be disabled   
-        })
-        g_log.info("Adding Listeners")
-        
-        self.tiktok.add_listener("comment", self.on_comment)
-        self.tiktok.add_listener("follow", self.on_follow)
-        self.tiktok.add_listener("like", self.on_like)
-        self.tiktok.add_listener("share", self.on_share)
-        self.tiktok.add_listener("join", self.on_join)
-        self.tiktok.add_listener("gift", self.on_gift)
-        self.tiktok.add_listener("viewer_update", self.on_viewercountUpdate)
-        self.tiktok.add_listener("connect", self.on_connect)
-        self.tiktok.add_listener("disconnect", self.on_disconnect)
-        self.tiktok.add_listener("live_end", self.on_disconnect)
-        g_log.info("Starting TikTok Live Chat")
-        return self.tiktok
-    
-
-    def start_tiktok(self):
-        max_retry_interval = 45  # Maximum retry interval in seconds
-        min_retry_interval = 2   # Minimum retry interval in seconds
-        retry_interval = min_retry_interval
-        retry_attempt = 0
-
-        while True:
-            if self.startup:
-                try:
-                    attempt = tk.tiktok.run()
-                    if attempt:
-                        break  # Break out of the loop if the connection is successful
-                except FailedConnection:
-                    g_log.info("Failed to connect to TikTok. Trying Again...")
-                except FailedParseUserHTML as e:
-                    g_log.info("Failed to parse user HTML (User might be offline). Trying Again...")
-                    g_log.info(f"Error message: {e}")
-                except FailedFetchRoomInfo as e:
-                    g_log.info("Failed to fetch room info. Trying Again...")
-                except AlreadyConnecting as e:
-                    g_log.info("Attempting to Connect, Trying Again...")            
-            retry_attempt += 1
-            retry_interval = min_retry_interval + retry_attempt 
-            retry_interval = min(retry_interval, max_retry_interval)
-            time.sleep(retry_interval)
-
-
-    def stop_TikTok_Thread(self):
-        try:
-            self.startup = False
-            self.tiktok.remove_all_listeners()
-            self.tiktok.stop()
-            time.sleep(2)
-            tk.isalive = False
-            g_log.info("THE TIKTOK LIVE CHAT HAS BEEN STOPPED")
-        except AttributeError:
-            g_log.info("TikTok thread is not running.")
-            self.startup = False
-            tk.isalive = False
-            pass
-        
-    def update_userAvatar(self, event, type):
-        try:
-            for x in event.user.avatar.urls:
-                if "shrink" not in x.lower():
-                    base64_data = convert_image_to_base64(x)
-                    if base64_data:
-                        TPClient.stateUpdate(PLUGIN_ID + f".state.new{type}.Avatar", base64_data)
-                        break  # Break out of the loop once a valid image URL is found
-        except TypeError as e:
-            print(e)
-    
-    def update_message_states(self,event):
-        for index, message in enumerate(self.last_5_messages):
-            TPClient.createState(PLUGIN_ID + f".state.message_{index + 1}.Username", f"Message_{index + 1} - Username", str(message['nickname']))
-            TPClient.createState(PLUGIN_ID + f".state.message_{index + 1}.Message", f"Message_{index + 1} - Message", str(message['comment']))
-            TPClient.createState(PLUGIN_ID + f".state.message_{index + 1}.UserID", f"Message_{index + 1} - UserID", str(event.user.user_id))
-            TPClient.createState(PLUGIN_ID + f".state.message_{index + 1}.Followers", f"Message_{index + 1} - Followers", str(event.user.info.followers))
-            TPClient.createState(PLUGIN_ID + f".state.message_{index + 1}.FollowerRole", f"Message_{index + 1} - FollowerRole", str(event.user.info.follow_role))
-
-            ## do avatar later
-            #  TPClient.createState(PLUGIN_ID + f".act.message_{index + 1}.Avatar", f"Message_{index + 1} - Avatar", str(event.user.avatar.urls[0]))
-
-    
-    async def update_states_from_events(self, event, eventType):        
-        if eventType == "Like":
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newLike", "True")
-            TPClient.stateUpdate(PLUGIN_ID + f".state.{eventType}_count", str(event.total_likes))
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newLike.TimesLiked", str(event.likes))
-            TPClient.stateUpdate(PLUGIN_ID + ".state.like_count", str(event.total_likes))
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newLike", "False")
-            self.update_userStates(event, eventType)
-
-        
-        if eventType == "Gift":
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newGift", "True")
-            TPClient.stateUpdate(PLUGIN_ID + ".state.Recent.Gift.GiftID", str(event.gift.id))
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newGift.TotalGifts", str(event.gift.count))
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newGift.GiftName", str(event.gift.info.name))
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newGift", "False")
-            self.update_userStates(event, eventType)
-
-          #base_64_gift = convert_image_to_base64(event.gift.info.urls[0])
-          #if base_64_gift:
-          #    TPClient.stateUpdate(PLUGIN_ID + ".state.newGift.Avatar", base_64_gift)
-
-        
-        if eventType == "Follower":
-           # print("Follow event", event)
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newFollower", "True")
-            TPClient.stateUpdate(PLUGIN_ID + ".state.follower_count", str(event.total_followers))
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newFollower", "False")
-            self.update_userStates(event, eventType)
-
-        if eventType == "Share":
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newShare", "True")
-            TPClient.stateUpdate(PLUGIN_ID + ".state.newShare", "False")
-            self.update_userStates(event, eventType)
-
-        if eventType == "Join":
-            #print("Join event", event)
-            ## Do we care about join events?
-            pass
-
-
-    def update_userStates(self, event, type):
-        """ Updates the basic user info for specified event & userAvatar """
-        TPClient.stateUpdate(PLUGIN_ID + f".state.new{type}.Name", str(event.user.nickname))
-        TPClient.stateUpdate(PLUGIN_ID + f".state.new{type}.UserID", str(event.user.user_id))
-        TPClient.stateUpdate(PLUGIN_ID + f".state.new{type}.Followers", str(event.user.info.followers))
-        self.update_userAvatar(event, type)
-
-
-
-
-
-    async def on_connect(self, event: ConnectEvent):
-        """ 
-        When the Streamer connects to TikTok Live Chat
-        """
-        g_log.info("Connected to Room ID: %s", tk.tiktok.room_id)
-        room_info = await tk.tiktok.retrieve_room_info()
-        TPClient.stateUpdate(PLUGIN_ID + ".state.ShareURL", str(room_info['share_url']))
-
-
-    def on_disconnect(eself, event: LiveEndEvent):
-        """ 
-        When the Streamer disconnects from TikTok Live Chat
-        """
-        g_log.info("Disconnected from TikTok Live Chat")
-        tk.stop_TikTok_Thread()
-
-
-
-    async def on_comment(self, event: CommentEvent):
-        """ 
-        Called when a comment is received
-        - Updates associated TouchPortal States
-        """
-        g_log.debug(f"{event.user.nickname} -> {event.comment}")
-        #keeping only the last 5 messages in a variable at any given time.. 
-        tk.last_5_messages.append({'nickname': event.user.nickname, 'comment':event.comment})
-        tk.update_message_states(event)
-
-
-
-
-    async def on_follow(self, event: FollowEvent):
-        """
-        When a user follows the stream
-        """
-        message: str = f"{event.user.user_id} followed!{event.user.user_id}"
-        g_log.debug(message)
-        await tk.update_states_from_events(event, "Follower")
-
-
-
-    async def on_like(self, event: LikeEvent):
-        """ 
-        When a user likes the stream
-        - Updates associated TouchPortal States
-        """
-        message: str = f"{event.user.user_id} liked the stream {event.likes} times, there is now {event.total_likes} total likes!"
-        g_log.debug(message)
-        await tk.update_states_from_events(event, "Like")
-
-
-
-    async def on_share(self, event: ShareEvent):
-        """ 
-        When a user shares the stream
-        - Updates associated TouchPortal States
-        """
-        message: str = f"{event.user.user_id} shared the streamer!"
-        g_log.debug(message)
-        await tk.update_states_from_events(event, "Share")
-
-
-
-    async def on_join(self, event: JoinEvent):
-        """ 
-        When a user joins the room
-        - Updates associated TouchPortal States
-        """
-        await tk.update_states_from_events(event, "Join")
-
-
-
-    async def on_gift(self, event: GiftEvent):
-        """ 
-        When a gift is sent to user
-        - Updates associated TouchPortal States
-        """
-        if event.gift.info.type == 1 and event.gift.repeat_end == 1:
-            g_log.debug(f"{event.user.user_id} sent {event.gift.count}x \"{event.gift.info.name}\"")
-
-        # It's not type 1, which means it can't have a streak & is automatically over
-        elif event.gift.info.type != 1:
-            message: str = f"{event.user.user_id} sent \"{event.gift.info.name}\""
-            g_log.debug(message)
-            TPClient.stateUpdate(PLUGIN_ID + ".state.Recent.Gift.GiftName", str(event.gift.info.name))
-
-        await tk.update_states_from_events(event, "Gift")
-
-
-
-
-    async def on_viewercountUpdate(self, event: ViewerUpdateEvent):
-        """
-        Called when the viewer count changes
-        - Updates associated TouchPortal States
-        """
-        TPClient.stateUpdate(PLUGIN_ID + ".state.viewer_count", str(event.viewer_count))
-        for x in event.top_viewers[0:5]:
-            TPClient.createState(PLUGIN_ID + f".state.top_viewer_{event.top_viewers.index(x) + 1}.Name",
-                                f"Top Viewer {event.top_viewers.index(x) + 1} - Name",
-                                str(x.user.nickname),
-                                "Top 5 Viewers")
-            TPClient.createState(PLUGIN_ID + f".state.top_viewer_{event.top_viewers.index(x) + 1}.UserID",
-                                f"Top Viewer {event.top_viewers.index(x) + 1} - UserID",
-                                str(x.user.user_id),
-                                "Top 5 Viewers")
-            TPClient.createState(PLUGIN_ID + f".state.top_viewer_{event.top_viewers.index(x) + 1}.CoinsGiven",
-                                f"Top Viewer {event.top_viewers.index(x) + 1} - CoinsGiven",
-                                str(x.coins_given),
-                                "Top 5 Viewers")
-    
-
-## Main
-def main():
+def main() -> int:
     global TPClient, g_log
-    ret = 0  # sys.exit() value
+    ret = 0
 
-    # default log file destination
     logFile = f"./{PLUGIN_ID}.log"
-    # default log stream destination
     logStream = sys.stdout
-    
-    parser = ArgumentParser(fromfile_prefix_chars='@')
-    parser.add_argument("-d", action='store_true',
-                        help="Use debug logging.")
-    parser.add_argument("-w", action='store_true',
-                        help="Only log warnings and errors.")
-    parser.add_argument("-q", action='store_true',
-                        help="Disable all logging (quiet).")
-    parser.add_argument("-l", metavar="<logfile>",
-                        help=f"Log file name (default is '{logFile}'). Use 'none' to disable file logging.")
-    parser.add_argument("-s", metavar="<stream>",
-                        help="Log to output stream: 'stdout' (default), 'stderr', or 'none'.")
 
-    # this processes the actual command line and populates the `opts` dict.
+    parser = ArgumentParser(fromfile_prefix_chars="@")
+    parser.add_argument("-d", action="store_true", help="Use debug logging.")
+    parser.add_argument("-w", action="store_true", help="Only log warnings and errors.")
+    parser.add_argument("-q", action="store_true", help="Disable all logging (quiet).")
+    parser.add_argument(
+        "-l",
+        metavar="<logfile>",
+        default=None,
+        help=f"Log file name (default is '{logFile}'). Use 'none' to disable file logging.",
+    )
+    parser.add_argument(
+        "-s",
+        metavar="<stream>",
+        default="stdout",
+        help="Log to output stream: 'stdout' (default), 'stderr', or 'none'.",
+    )
+    parser.add_argument(
+        "--web",
+        action="store_true",
+        help="Also start the live web dashboard alongside TouchPortal.",
+    )
+    parser.add_argument(
+        "--web-port",
+        type=int,
+        default=8080,
+        help="Port for the live web dashboard when --web is enabled (default: 8080).",
+    )
+
     opts = parser.parse_args()
     del parser
 
-    # trim option string (they may contain spaces if read from config file)
-    opts.l = opts.l.strip() if opts.l else 'none'
-    opts.s = opts.s.strip().lower() if opts.s else 'stdout'
-
-    # Set minimum logging level based on passed arguments
     logLevel = "INFO"
-    if opts.q: logLevel = None
-    elif opts.d: logLevel = "DEBUG"
-    elif opts.w: logLevel = "WARNING"
+    if opts.q:
+        logLevel = None
+    elif opts.d:
+        logLevel = "DEBUG"
+    elif opts.w:
+        logLevel = "WARNING"
 
-    # set log file if -l argument was passed
-    if opts.l:
-        logFile = None if opts.l.lower() == "none" else opts.l
-    # set console logging if -s argument was passed
-    if opts.s:
-        if opts.s == "stderr": logStream = sys.stderr
-        elif opts.s == "stdout": logStream = sys.stdout
-        else: logStream = None
+    if opts.l is not None:
+        l_val = opts.l.strip()
+        logFile = None if l_val.lower() == "none" else l_val
+
+    s_val = opts.s.strip().lower() if opts.s else "stdout"
+    if s_val == "stderr":
+        logStream = sys.stderr
+    elif s_val == "stdout":
+        logStream = sys.stdout
+    else:
+        logStream = None
+
     TPClient.setLogFile(logFile)
     TPClient.setLogStream(logStream)
     TPClient.setLogLevel(logLevel)
 
-    # ready to go
     g_log.info(f"Starting {TP_PLUGIN_INFO['name']} v{__version__} on {sys.platform}.")
+
+    web_srv = None
+    if opts.web:
+        try:
+            from web_server import start_web_server
+
+            web_srv, _ = start_web_server(host="0.0.0.0", port=opts.web_port, client=tk)
+            threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+            g_log.info(f"Web Dashboard listening on http://0.0.0.0:{opts.web_port}")
+        except Exception as e:
+            g_log.warning(f"Failed to start Web Dashboard: {e}")
 
     try:
         TPClient.connect()
-        g_log.info('TP Client closed.')
+        g_log.info("TP Client closed.")
     except KeyboardInterrupt:
         g_log.warning("Caught keyboard interrupt, exiting.")
     except Exception:
         from traceback import format_exc
+
         g_log.error(f"Exception in TP Client:\n{format_exc()}")
         ret = -1
     finally:
+        tk.stop_TikTok_Thread()
+        if web_srv is not None:
+            try:
+                web_srv.shutdown()
+                web_srv.server_close()
+            except Exception:
+                pass
         TPClient.disconnect()
-
-    del TPClient
 
     g_log.info(f"{TP_PLUGIN_INFO['name']} stopped.")
     return ret
 
 
-
-def convert_image_to_base64(image_url):
-    try:
-        response = requests.get(image_url)
-        if response.status_code == 200:
-            image_bytes = response.content
-            base64_data = base64.b64encode(image_bytes).decode('ascii')
-            return base64_data
-        else:
-            print(f"Failed to download image from {image_url}. Status Code: {response.status_code}")
-            return None
-    except requests.exceptions.RequestException as e:
-        print(f"Error: {e}")
-        return None
-
-
-
-def run_tk():
-    """
-    Started when the plugin is loaded and username is present in Plugin Settings
-    - Also Can be Started Manually by User
-    """
-    tk.thread = threading.Thread(target=tk.start_tiktok)
-    if tk.isalive:
-        g_log.info("TikTok thread is already running.")
-    else:
-        g_log.info("Starting TikTok thread.")
-        tk.thread.start()
-
-
-
 if __name__ == "__main__":
-    tk = TikTok_Client()
-    tk.stop_TikTok_Thread()
-    result = main()
-    tk.stop_TikTok_Thread()
-    tk.tiktok.stop()
     sys.exit(main())
-
-
-
-
-
-
-
-

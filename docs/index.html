@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Live Events — TouchPortal Web Paneli</title>
+  <link rel="icon" type="image/png" href="./TikTokLive.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./TikTokLive.png" alt="TikTokLive" class="brand-logo" />
+      <div>
+        <h1>TikTok Live Events</h1>
+        <p class="subtitle">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli <span id="pluginVersionBadge" class="badge">v105</span></p>
+      </div>
+    </div>
+    <div class="status-cluster">
+      <span id="modeBadge" class="pill pill-muted">Mod algılanıyor...</span>
+      <span id="connectionBadge" class="pill pill-offline">Disconnected</span>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Bölümler">
+    <button class="tab-btn active" data-tab="dashboard">Canlı Panel</button>
+    <button class="tab-btn" data-tab="catalog">Event &amp; State Kataloğu</button>
+    <button class="tab-btn" data-tab="github">GitHub &amp; Otomasyon</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="control-bar card">
+        <form id="connectForm" class="connect-form">
+          <label for="usernameInput" class="sr-only">TikTok Kullanıcı Adı</label>
+          <input
+            id="usernameInput"
+            type="text"
+            placeholder="TikTok kullanıcı adı (örn. @kullanici)"
+            autocomplete="off"
+          />
+          <button type="submit" id="connectBtn" class="btn btn-primary">Bağlan</button>
+          <button type="button" id="disconnectBtn" class="btn btn-danger">Bağlantıyı Kes</button>
+        </form>
+        <div class="control-actions">
+          <button type="button" id="demoBtn" class="btn btn-secondary">Demo Olay Gönder</button>
+          <a id="shareUrlLink" class="btn btn-ghost hidden" href="#" target="_blank" rel="noopener noreferrer">Canlı Yayın Linki</a>
+        </div>
+      </div>
+
+      <div id="staticNotice" class="notice hidden">
+        <strong>GitHub Pages / Statik Mod:</strong> Bu sayfa şu anda Python arka ucu olmadan çalışıyor. Canlı TikTok bağlantısı için
+        <code>python web_server.py</code> komutunu çalıştırabilir veya hemen test etmek için <strong>Demo Olay Gönder</strong> butonunu kullanabilirsiniz.
+      </div>
+
+      <div class="metrics-grid">
+        <article class="card metric-card">
+          <span class="metric-label">Anlık İzleyici</span>
+          <strong id="metricViewers" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label">Toplam Beğeni</span>
+          <strong id="metricLikes" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label">Takipçi Sayısı</span>
+          <strong id="metricFollowers" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label">Aktif Kanal</span>
+          <strong id="metricChannel" class="metric-value metric-small">—</strong>
+        </article>
+      </div>
+
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>Son 5 Sohbet Mesajı</h2>
+            <span class="badge">message_1 – message_5</span>
+          </div>
+          <ul id="chatList" class="chat-list">
+            <li class="empty-state">Henüz mesaj yok. Bağlanın veya Demo Olay Gönder'e basın.</li>
+          </ul>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>Top 5 İzleyici</h2>
+            <span class="badge">top_viewer_1 – 5</span>
+          </div>
+          <ol id="topViewersList" class="top-list">
+            <li class="empty-state">Top izleyici verisi bekleniyor...</li>
+          </ol>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2>Canlı Event Akışı</h2>
+            <span id="eventCounter" class="badge">0 olay</span>
+          </div>
+          <ul id="eventFeed" class="event-feed">
+            <li class="empty-state">Takip, beğeni, hediye, soru ve savaş olayları burada akacak.</li>
+          </ul>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 2: CATALOG -->
+    <section id="tab-catalog" class="tab-panel">
+      <div class="card catalog-toolbar">
+        <div class="catalog-stats">
+          <span class="stat-chip"><strong id="statCategories">0</strong> Kategori</span>
+          <span class="stat-chip"><strong id="statEvents">0</strong> Event</span>
+          <span class="stat-chip"><strong id="statStates">0</strong> State</span>
+          <span class="stat-chip"><strong id="statActions">0</strong> Aksiyon</span>
+        </div>
+        <div class="catalog-filters">
+          <input id="catalogSearch" type="search" placeholder="State ID, event veya açıklama ara..." />
+          <select id="categoryFilter">
+            <option value="all">Tüm Kategoriler</option>
+          </select>
+        </div>
+      </div>
+      <div id="catalogContainer" class="catalog-grid"></div>
+    </section>
+
+    <!-- TAB 3: GITHUB & AUTOMATION -->
+    <section id="tab-github" class="tab-panel">
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>GitHub Üzerinde Python Otomasyonu</h2>
+            <span class="badge">GitHub Actions</span>
+          </div>
+          <div class="info-list">
+            <div class="info-item">
+              <h3>1. Sürekli Doğrulama (<code>ci.yml</code>)</h3>
+              <p>Her push ve Pull Request'te Python bağımlılıklarını kurar, <code>TPPEntry.py</code> ↔ <code>entry.tp</code> senkronunu doğrular, <code>docs/data/plugin-catalog.json</code> kataloğunu test eder ve tüm birim testlerini çalıştırır.</p>
+            </div>
+            <div class="info-item">
+              <h3>2. Çoklu Platform Derleme (<code>build.yml</code>)</h3>
+              <p>Release yayınlandığında veya manuel tetiklendiğinde Windows, macOS ve Linux için PyInstaller ile çalıştırılabilir <code>.tpp</code> paketlerini üretir.</p>
+            </div>
+            <div class="info-item">
+              <h3>3. Web Sayfası Yayını (<code>pages.yml</code>)</h3>
+              <p>Python ile <code>scripts/generate_web_data.py</code> betiğini çalıştırıp güncel <code>docs/</code> web panelini otomatik olarak GitHub Pages üzerine yayınlar.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>İndirmeler &amp; Yerel Çalıştırma</h2>
+            <span class="badge">CehennemGibiyim</span>
+          </div>
+          <div id="releasesContainer" class="info-list">
+            <p class="empty-state">GitHub sürümleri kontrol ediliyor...</p>
+          </div>
+          <div class="code-block-wrap">
+            <h4>Yerel Canlı Web Panelini Başlatma</h4>
+            <pre><code>pip install -r requirements.txt
+python web_server.py --port 8080</code></pre>
+            <h4>TouchPortal Eklentisi + Testler</h4>
+            <pre><code>python -m unittest discover -s tests -v
+tppsdk -v entry.tp</code></pre>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

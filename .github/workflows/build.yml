@@ -3,6 +3,7 @@ name: build
 on:
   release:
     types: [published]
+  workflow_dispatch:
   
 permissions:
   contents: write
@@ -24,10 +25,13 @@ jobs:
       - name: Install dependencies
         run: |
           python3 -m pip install --upgrade pip
-          pip3 install pyinstaller
-          pip install pillow
           pip3 install -r "requirements.txt"
-          
+
+      - name: Run tests and validate entry.tp
+        run: |
+          python3 -m unittest discover -s tests -v
+          tppsdk -v entry.tp
+
       - name: Build tpp using tppbuild
         run: |
           python3 "./build.py"
