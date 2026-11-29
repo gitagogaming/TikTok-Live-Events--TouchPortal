@@ -1,12 +1,15 @@
 (() => {
-  const PLUGIN_ID = "gitago.TikTokLive";
+  const STORAGE_KEY = "tiktoklive_backend_url";
   let isLiveBackend = false;
+  let apiBase = ".";
   let catalogData = null;
   let eventSource = null;
+  let statusRefreshTimer = null;
 
   const localDemoState = {
     status: "Demo Mode",
     username: "@demo_streamer",
+    lastError: "",
     metrics: { viewers: "0", likes: "0", followers: "0", shareUrl: "" },
     messages: [],
     topViewers: [],
@@ -18,6 +21,10 @@
     modeBadge: document.getElementById("modeBadge"),
     connectionBadge: document.getElementById("connectionBadge"),
     staticNotice: document.getElementById("staticNotice"),
+    errorBanner: document.getElementById("errorBanner"),
+    backendForm: document.getElementById("backendForm"),
+    backendUrlInput: document.getElementById("backendUrlInput"),
+    clearBackendBtn: document.getElementById("clearBackendBtn"),
     connectForm: document.getElementById("connectForm"),
     usernameInput: document.getElementById("usernameInput"),
     disconnectBtn: document.getElementById("disconnectBtn"),
@@ -41,6 +48,11 @@
     releasesContainer: document.getElementById("releasesContainer"),
     toast: document.getElementById("toast"),
   };
+
+  function apiUrl(path) {
+    const cleanBase = apiBase.replace(/\/+$/, "");
+    return `${cleanBase}${path}`;
+  }
 
   function showToast(msg) {
     els.toast.textContent = msg;
@@ -75,6 +87,13 @@
     els.metricFollowers.textContent = snap.metrics?.followers ?? "0";
     els.metricChannel.textContent = snap.username || "—";
 
+    if (snap.lastError) {
+      els.errorBanner.textContent = `Son bağlantı bilgisi: ${snap.lastError}`;
+      els.errorBanner.classList.remove("hidden");
+    } else {
+      els.errorBanner.classList.add("hidden");
+    }
+
     if (snap.username && document.activeElement !== els.usernameInput && !els.usernameInput.value) {
       els.usernameInput.value = snap.username;
     }
@@ -89,17 +108,26 @@
 
     if (snap.messages && snap.messages.length > 0) {
       els.chatList.innerHTML = snap.messages
-        .map(
-          (m) => `
+        .map((m) => {
+          const avatarHtml = m.avatar
+            ? `<img class="chat-avatar" src="data:image/jpeg;base64,${escapeHtml(m.avatar)}" alt="" />`
+            : "";
+          return `
         <li class="chat-item">
-          <div>
-            <div class="chat-user">${escapeHtml(m.username || "Kullanıcı")}</div>
-            <div class="chat-msg">${escapeHtml(m.message || "")}</div>
+          <div class="chat-left">
+            ${avatarHtml}
+            <div>
+              <div class="chat-user">${escapeHtml(m.username || "Kullanıcı")}</div>
+              <div class="chat-msg">${escapeHtml(m.message || "")}</div>
+            </div>
           </div>
           <span class="meta">Slot ${escapeHtml(m.slot)}</span>
-        </li>`
-        )
+        </li>`;
+        })
         .join("");
+    } else {
+      els.chatList.innerHTML =
+        '<li class="empty-state">Henüz mesaj yok. Bağlanın veya Demo Olay Gönder\'e basın.</li>';
     }
 
     if (snap.topViewers && snap.topViewers.length > 0) {
@@ -112,6 +140,8 @@
         </li>`
         )
         .join("");
+    } else {
+      els.topViewersList.innerHTML = '<li class="empty-state">Top izleyici verisi bekleniyor...</li>';
     }
 
     if (snap.events && snap.events.length > 0) {
@@ -129,6 +159,10 @@
         </li>`
         )
         .join("");
+    } else {
+      els.eventCounter.textContent = "0 olay";
+      els.eventFeed.innerHTML =
+        '<li class="empty-state">Takip, beğeni, hediye, soru ve savaş olayları burada akacak.</li>';
     }
   }
 
@@ -149,7 +183,7 @@
     localDemoState.metrics.likes = String(Number(localDemoState.metrics.likes) + 15);
     localDemoState.metrics.followers = String(4520 + Math.floor(Math.random() * 25));
 
-    localDemoState.messages.push({ slot: 0, username: user, message: comment });
+    localDemoState.messages.push({ slot: 0, username: user, message: comment, avatar: "" });
     if (localDemoState.messages.length > 5) localDemoState.messages.shift();
     localDemoState.messages.forEach((m, idx) => { m.slot = idx + 1; });
 
@@ -224,7 +258,7 @@
   }
 
   async function loadCatalog() {
-    const endpoint = isLiveBackend ? "./api/catalog" : "./data/plugin-catalog.json";
+    const endpoint = isLiveBackend ? apiUrl("/api/catalog") : "./data/plugin-catalog.json";
     const resp = await fetch(endpoint);
     if (!resp.ok) return;
     catalogData = await resp.json();
@@ -276,14 +310,12 @@
     }
   }
 
-  let statusRefreshTimer = null;
-
   function scheduleStatusRefresh() {
     if (statusRefreshTimer) return;
     statusRefreshTimer = setTimeout(async () => {
       statusRefreshTimer = null;
       try {
-        const resp = await fetch("./api/status", { cache: "no-store" });
+        const resp = await fetch(apiUrl("/api/status"), { cache: "no-store" });
         if (resp.ok) renderSnapshot(await resp.json());
       } catch {
         // Ignore transient network errors
@@ -294,7 +326,7 @@
   function startSSE() {
     if (!isLiveBackend || typeof EventSource === "undefined") return;
     if (eventSource) eventSource.close();
-    eventSource = new EventSource("./api/events");
+    eventSource = new EventSource(apiUrl("/api/events"));
     eventSource.onmessage = (ev) => {
       try {
         const payload = JSON.parse(ev.data);
@@ -309,26 +341,46 @@
     };
   }
 
-  async function detectBackend() {
+  async function tryConnectBackend(candidateBase) {
+    const clean = (candidateBase || ".").replace(/\/+$/, "");
     try {
-      const resp = await fetch("./api/health", { cache: "no-store" });
+      const resp = await fetch(`${clean}/api/health`, { cache: "no-store" });
       if (resp.ok) {
         const data = await resp.json();
         if (data.ok) {
+          apiBase = clean;
           isLiveBackend = true;
-          els.modeBadge.textContent = "Canlı Python Sunucusu";
+          els.modeBadge.textContent = clean === "." ? "Canlı Python Sunucusu" : "Uzak Python Sunucusu";
           els.modeBadge.className = "pill pill-live";
-          els.staticNotice.classList.add("hidden");
-          const st = await fetch("./api/status");
+          if (clean === ".") {
+            els.staticNotice.classList.add("hidden");
+          } else {
+            els.staticNotice.classList.remove("hidden");
+            els.clearBackendBtn.classList.remove("hidden");
+          }
+          const st = await fetch(apiUrl("/api/status"), { cache: "no-store" });
           if (st.ok) renderSnapshot(await st.json());
           startSSE();
-          return;
+          return true;
         }
       }
     } catch {
-      // Static GitHub Pages fallback
+      // Static fallback
     }
+    return false;
+  }
+
+  async function detectBackend() {
+    if (await tryConnectBackend(".")) return;
+
+    const saved = localStorage.getItem(STORAGE_KEY) || "";
+    if (saved) {
+      els.backendUrlInput.value = saved;
+      if (await tryConnectBackend(saved)) return;
+    }
+
     isLiveBackend = false;
+    apiBase = ".";
     els.modeBadge.textContent = "GitHub Pages / Statik Mod";
     els.modeBadge.className = "pill pill-warn";
     els.staticNotice.classList.remove("hidden");
@@ -345,6 +397,36 @@
     });
   });
 
+  // Remote backend URL connector
+  els.backendForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = els.backendUrlInput.value.trim().replace(/\/+$/, "");
+    if (!url) {
+      showToast("Geçerli bir sunucu URL'si girin.");
+      return;
+    }
+    const ok = await tryConnectBackend(url);
+    if (ok) {
+      localStorage.setItem(STORAGE_KEY, url);
+      showToast("Canlı Python sunucusuna bağlanıldı!");
+    } else {
+      showToast("Sunucuya ulaşılamadı. CORS/HTTPS ayarlarını kontrol edin.");
+    }
+  });
+
+  els.clearBackendBtn.addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY);
+    if (eventSource) eventSource.close();
+    isLiveBackend = false;
+    apiBase = ".";
+    els.backendUrlInput.value = "";
+    els.clearBackendBtn.classList.add("hidden");
+    els.modeBadge.textContent = "GitHub Pages / Statik Mod";
+    els.modeBadge.className = "pill pill-warn";
+    updateStatusBadge("Static Preview");
+    showToast("Uzak sunucu bağlantısı sıfırlandı.");
+  });
+
   // Connect / Disconnect / Demo
   els.connectForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -359,7 +441,7 @@
       runBrowserDemoBurst();
       return;
     }
-    const resp = await fetch("./api/connect", {
+    const resp = await fetch(apiUrl("/api/connect"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username }),
@@ -377,7 +459,7 @@
       showToast("Demo bağlantısı durduruldu.");
       return;
     }
-    const resp = await fetch("./api/disconnect", { method: "POST" });
+    const resp = await fetch(apiUrl("/api/disconnect"), { method: "POST" });
     if (resp.ok) {
       const data = await resp.json();
       renderSnapshot(data.snapshot);
@@ -391,7 +473,7 @@
       showToast("Demo olaylar üretildi.");
       return;
     }
-    const resp = await fetch("./api/demo", { method: "POST" });
+    const resp = await fetch(apiUrl("/api/demo"), { method: "POST" });
     if (resp.ok) {
       const data = await resp.json();
       renderSnapshot(data.snapshot);

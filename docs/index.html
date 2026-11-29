@@ -50,9 +50,25 @@
       </div>
 
       <div id="staticNotice" class="notice hidden">
-        <strong>GitHub Pages / Statik Mod:</strong> Bu sayfa şu anda Python arka ucu olmadan çalışıyor. Canlı TikTok bağlantısı için
-        <code>python web_server.py</code> komutunu çalıştırabilir veya hemen test etmek için <strong>Demo Olay Gönder</strong> butonunu kullanabilirsiniz.
+        <div>
+          <strong>GitHub Pages / Statik Mod:</strong> GitHub Pages yalnızca statik dosyaları barındırdığı için canlı TikTok bağlantısı kurarken
+          kendi bilgisayarınızda veya sunucunuzda çalışan <code>python web_server.py</code> arka ucuna bağlanmanız gerekir. Arka uç olmadan
+          <strong>Demo Olay Gönder</strong> butonuyla simülasyon modunu kullanabilirsiniz.
+        </div>
+        <form id="backendForm" class="backend-form">
+          <label for="backendUrlInput" class="sr-only">Canlı Python Sunucu URL</label>
+          <input
+            id="backendUrlInput"
+            type="url"
+            placeholder="Canlı Python Sunucu URL (örn. https://sunucunuz.example.com)"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-secondary">Sunucuya Bağlan</button>
+          <button type="button" id="clearBackendBtn" class="btn btn-ghost hidden">Bağlantıyı Sıfırla</button>
+        </form>
       </div>
+
+      <div id="errorBanner" class="notice notice-error hidden"></div>
 
       <div class="metrics-grid">
         <article class="card metric-card">

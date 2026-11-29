@@ -121,11 +121,23 @@ class TikTok_Client:
         self._lock = threading.Lock()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self.prev_viewer_count: int = 0
+        self.last_error: str = ""
         self.last_5_messages = deque(maxlen=5)
         self._avatar_cache: Dict[str, str] = {}
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
+
+    def clear_session_states(self) -> None:
+        self.last_5_messages.clear()
+        self.last_error = ""
+        for key in ("viewer_count", "like_count", "follower_count", "ShareURL"):
+            _safe_update_state(f"{PLUGIN_ID}.state.{key}", "")
+        for idx in range(1, 6):
+            for field in ("Username", "UserID", "Message", "Followers", "FollowerRole", "Avatar"):
+                _safe_update_state(f"{PLUGIN_ID}.state.message_{idx}.{field}", "")
+            for field in ("Name", "UserID", "CoinsGiven"):
+                _safe_update_state(f"{PLUGIN_ID}.state.top_viewer_{idx}.{field}", "")
 
     def set_client(self, tiktok_channel: str, loop: Optional[asyncio.AbstractEventLoop] = None) -> TikTokLiveClient:
         self.tiktok = TikTokLiveClient(
@@ -183,6 +195,7 @@ class TikTok_Client:
                 asyncio.set_event_loop(thread_loop)
                 self._loop = thread_loop
                 try:
+                    self.last_error = ""
                     self.set_status("Connecting")
                     client = self.set_client(self.Username, loop=thread_loop)
                     client.run()
@@ -198,11 +211,13 @@ class TikTok_Client:
                     WebsocketConnectionFailed,
                     FailedHTTPRequest,
                 ) as e:
+                    self.last_error = str(e) or type(e).__name__
                     g_log.info(f"Unable to connect to TikTok (user may be offline). Trying Again... ({e})")
                     self.set_status("Offline / Retrying")
                 except (AlreadyConnecting, AlreadyConnected):
                     g_log.info("Already connecting/connected, retrying...")
                 except Exception as e:
+                    self.last_error = str(e) or type(e).__name__
                     g_log.error(f"Unexpected error in TikTok client loop: {e}")
                     self.set_status("Error")
                 finally:
@@ -438,6 +453,7 @@ class TikTok_Client:
         """When the Streamer connects to TikTok Live Chat."""
         room_id = getattr(self.tiktok, "room_id", "?") if self.tiktok else "?"
         g_log.info("Connected to Room ID: %s", room_id)
+        self.last_error = ""
         self.set_status("Connected")
         if self.tiktok:
             try:

@@ -332,9 +332,18 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
             self.assertTrue(demo_res["ok"])
             snap = demo_res["snapshot"]
             self.assertEqual(snap["status"], "Demo Mode")
+            self.assertIn("lastError", snap)
             self.assertGreaterEqual(len(snap["messages"]), 1)
+            self.assertIn("avatar", snap["messages"][0])
             self.assertGreaterEqual(len(snap["topViewers"]), 1)
             self.assertGreaterEqual(len(snap["events"]), 1)
+
+            store.clear_events()
+            client.clear_session_states()
+            cleared = store.snapshot()
+            self.assertEqual(cleared["messages"], [])
+            self.assertEqual(cleared["topViewers"], [])
+            self.assertEqual(cleared["events"], [])
         finally:
             if store.on_state_update in plugin_main.STATE_OBSERVERS:
                 plugin_main.STATE_OBSERVERS.remove(store.on_state_update)
