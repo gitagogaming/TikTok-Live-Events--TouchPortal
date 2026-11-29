@@ -399,6 +399,34 @@ input:focus, select:focus {
   font-size: 0.78rem;
 }
 
+.obs-scenes-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.obs-scenes-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.obs-scene-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.obs-scene-btn.active {
+  border-color: var(--accent);
+  background: rgba(87, 173, 114, 0.2);
+}
+
 .stack-form {
   display: flex;
   flex-direction: column;

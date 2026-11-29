@@ -1,9 +1,8 @@
-v108:
-- Added Live Chat Poll (!1 / !2) across TouchPortal, Web Dashboard, and OBS Overlay.
-- Added Live Giveaway / Raffle (!katil) with winner selection and OBS Overlay announcement.
-- Added Chat & TTS Moderation Filter (blocked words + link protection).
-- Added TR / EN language switcher and OBS Overlay Visual Customizer (URL Builder + themes).
-- Added direct OBS Studio WebSocket v5 integration (obs_client.py) for scene/source automation.
+v109:
+- Bundled docs/ in .tpp builds (build.py) and added fallback catalog/docs path resolution in web_server.py so Enable Web Dashboard works inside standalone compiled plugins.
+- Added real-time OBS WebSocket status callbacks, scene list discovery, quick scene switcher UI, and clear password/error diagnostics.
+- Fixed clear_session_states() to also reset Poll, Giveaway, and Moderation counters.
+- Completed full TR / EN interface & TTS language switching, overlay scale (?scale=) & language (?lang=) options, and fetch error handling.
 
-v107:
-- Added Live Goals, Chat Commands (!command), Big Gift threshold, Session Leaderboard, and Browser TTS/Audio.
+v108:
+- Added Live Chat Poll (!1 / !2), Live Giveaway (!katil), Moderation Filter, TR/EN & Overlay URL Builder, and direct OBS Studio WebSocket v5 integration.

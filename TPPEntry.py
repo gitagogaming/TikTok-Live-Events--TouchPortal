@@ -1,4 +1,4 @@
-__version__ = 108
+__version__ = 109
 PLUGIN_ID = "gitago.TikTokLive"
 PLUGIN_NAME = "TikTokLive"
 PLUGIN_FOLDER = "TikTokLive"

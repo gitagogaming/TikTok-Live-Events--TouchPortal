@@ -561,16 +561,29 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
             self.assertTrue(cleared["ok"])
             self.assertEqual(len(cleared["snapshot"]["events"]), 0)
             self.assertEqual(cleared["snapshot"]["metrics"]["totalDiamonds"], "0")
+            self.assertFalse(cleared["snapshot"]["poll"]["active"])
+            self.assertFalse(cleared["snapshot"]["giveaway"]["active"])
+            self.assertEqual(cleared["snapshot"]["moderation"]["filteredCount"], 0)
             client.clear_session_states()
             cleared = store.snapshot()
             self.assertEqual(cleared["messages"], [])
             self.assertEqual(cleared["topViewers"], [])
             self.assertEqual(cleared["events"], [])
+            self.assertIn("scenes", cleared["obs"])
         finally:
             if store.on_state_update in plugin_main.STATE_OBSERVERS:
                 plugin_main.STATE_OBSERVERS.remove(store.on_state_update)
             server.shutdown()
             server.server_close()
+
+    def test_build_includes_docs_and_catalog_fallback(self):
+        import build as plugin_build
+
+        self.assertIn("docs", plugin_build.ADDITIONAL_FILES)
+        resolved = web_server._resolve_docs_dir()
+        self.assertTrue(resolved.endswith("docs"))
+        cat = web_server._load_catalog_safe(resolved)
+        self.assertIn("categories", cat)
 
 
 if __name__ == "__main__":
