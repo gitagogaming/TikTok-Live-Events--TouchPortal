@@ -1,0 +1,297 @@
+import asyncio
+import json
+import re
+import types
+import unittest
+import zipfile
+from unittest.mock import MagicMock, patch
+
+import TPPEntry
+import main as plugin_main
+import update_check
+from TouchPortalAPI import sdk_tools
+
+
+class TestUpdateCheck(unittest.TestCase):
+    def test_version_comparison(self):
+        self.assertFalse(update_check.is_newer_version("v1.0.4", "104"))
+        self.assertTrue(update_check.is_newer_version("v1.0.5", "104"))
+        self.assertTrue(update_check.is_newer_version("v1.0.10", "104"))
+        self.assertTrue(update_check.is_newer_version("v105", "104"))
+        self.assertFalse(update_check.is_newer_version("v104", "104"))
+        self.assertTrue(update_check.is_newer_version("1.1.0", "104"))
+
+    def test_plugin_update_check_handles_errors_gracefully(self):
+        with patch("TouchPortalAPI.Tools.updateCheck", side_effect=RuntimeError("network error")):
+            res = update_check.plugin_update_check("104")
+        self.assertEqual(res, (False, False))
+
+    def test_plugin_update_check_returns_notes_when_newer(self):
+        fake_resp = MagicMock()
+        fake_resp.status_code = 200
+        fake_resp.json.return_value = {"content": "SGVsbG8gdXBkYXRlCg=="}
+        with patch("TouchPortalAPI.Tools.updateCheck", return_value="v1.0.5"), patch(
+            "update_check.requests.get", return_value=fake_resp
+        ):
+            tag, notes = update_check.plugin_update_check("104")
+        self.assertEqual(tag, "v1.0.5")
+        self.assertEqual(notes.strip(), "Hello update")
+
+
+class TestEntryDefinition(unittest.TestCase):
+    def test_entry_tp_valid_and_matches_sample_page(self):
+        self.assertTrue(sdk_tools.validateDefinitionFile("entry.tp"), sdk_tools.getMessages())
+
+        with open("entry.tp", "r", encoding="utf-8") as f:
+            entry = json.load(f)
+
+        entry_ids = set()
+        for cat in entry["categories"]:
+            for action in cat.get("actions", []):
+                entry_ids.add(action["id"])
+                for data_item in action.get("data", []):
+                    entry_ids.add(data_item["id"])
+            for state in cat.get("states", []):
+                entry_ids.add(state["id"])
+            for event in cat.get("events", []):
+                entry_ids.add(event["id"])
+
+        with zipfile.ZipFile("Sample-Pages/TiktTok-Live-sample.tpz2", "r") as z:
+            data = z.read("data.json").decode("utf-8")
+        refs = sorted(set(re.findall(r"gitago\.TikTokLive\.[a-zA-Z0-9_.]+", data)))
+        missing = [r for r in refs if r not in entry_ids]
+        self.assertEqual(missing, [])
+
+        # Ensure orphan message_0 and top_viewer_0 are gone
+        self.assertNotIn("gitago.TikTokLive.state.message_0.Username", entry_ids)
+        self.assertNotIn("gitago.TikTokLive.state.top_viewer_0.Name", entry_ids)
+        self.assertIn("gitago.TikTokLive.state.ShareURL", entry_ids)
+
+    def test_tppentry_and_entry_tp_are_in_sync(self):
+        generated = sdk_tools.generateDefinitionFromScript("TPPEntry.py")
+        with open("entry.tp", "r", encoding="utf-8") as f:
+            on_disk = json.load(f)
+        self.assertEqual(generated, on_disk)
+
+
+class TestTikTokClientHandlers(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.mock_tp = MagicMock()
+        self.tp_patch = patch.object(plugin_main, "TPClient", self.mock_tp)
+        self.tp_patch.start()
+        self.client = plugin_main.TikTok_Client()
+
+    def tearDown(self):
+        self.tp_patch.stop()
+
+    def _make_user(self, nickname="Alice", user_id=123, followers=42, follow_role=1, urls=None):
+        return types.SimpleNamespace(
+            nickname=nickname,
+            user_id=user_id,
+            info=types.SimpleNamespace(followers=followers, follow_role=follow_role),
+            avatar=types.SimpleNamespace(urls=urls or []),
+        )
+
+    def _state_calls(self):
+        return [(c.args[0], c.args[1]) for c in self.mock_tp.stateUpdate.call_args_list]
+
+    async def test_comments_keep_per_message_metadata_and_update_new_comment(self):
+        ev1 = types.SimpleNamespace(
+            user=self._make_user("Alice", 1, 10, 1),
+            comment="First!",
+        )
+        ev2 = types.SimpleNamespace(
+            user=self._make_user("Bob", 2, 20, 2),
+            comment="Second!",
+        )
+        await self.client.on_comment(ev1)
+        self.mock_tp.reset_mock()
+        await self.client.on_comment(ev2)
+
+        calls = dict(self._state_calls())
+        # Message 1 must still belong to Alice, Message 2 to Bob
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.message_1.Username"], "Alice")
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.message_1.UserID"], "1")
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.message_1.Message"], "First!")
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.message_2.Username"], "Bob")
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.message_2.UserID"], "2")
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.message_2.Message"], "Second!")
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.newComment.Message"], "Second!")
+        self.assertEqual(calls[f"{TPPEntry.PLUGIN_ID}.state.newComment.Name"], "Bob")
+        self.assertEqual(self.mock_tp.createState.call_count, 0)
+
+    async def test_like_follow_share_join_handlers(self):
+        user = self._make_user("Carol", 77, 99, 1)
+        await self.client.on_like(types.SimpleNamespace(user=user, likes=5, total_likes=500))
+        await self.client.on_follow(types.SimpleNamespace(user=user, total_followers=120))
+        await self.client.on_share(types.SimpleNamespace(user=user))
+        await self.client.on_join(types.SimpleNamespace(user=user, through_share=True, total_viewers=88))
+
+        calls = self._state_calls()
+        call_dict = dict(calls)
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.like_count"], "500")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newLike.TimesLiked"], "5")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.follower_count"], "120")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newJoin.ThroughShare"], "True")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.viewer_count"], "88")
+        # Ensure typo Like_count is not emitted
+        self.assertNotIn(f"{TPPEntry.PLUGIN_ID}.state.Like_count", call_dict)
+
+    async def test_gift_streak_only_fires_when_finished(self):
+        user = self._make_user("Gifter", 55, 10, 0)
+        streaking_gift = types.SimpleNamespace(
+            user=user,
+            gift=types.SimpleNamespace(
+                id=5655,
+                count=3,
+                repeat_end=0,
+                info=types.SimpleNamespace(type=1, name="Rose", diamond_count=1),
+            ),
+        )
+        await self.client.on_gift(streaking_gift)
+        self.assertEqual(self.mock_tp.stateUpdate.call_count, 0)
+
+        finished_gift = types.SimpleNamespace(
+            user=user,
+            gift=types.SimpleNamespace(
+                id=5655,
+                count=5,
+                repeat_end=1,
+                info=types.SimpleNamespace(type=1, name="Rose", diamond_count=1),
+            ),
+        )
+        await self.client.on_gift(finished_gift)
+        call_dict = dict(self._state_calls())
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newGift.GiftID"], "5655")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newGift.GiftName"], "Rose")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newGift.TotalGifts"], "5")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newGift.DiamondCount"], "1")
+
+    async def test_new_extra_events(self):
+        user = self._make_user("Dave", 88, 30, 1)
+        await self.client.on_more_share(types.SimpleNamespace(user=user, amount=10))
+        await self.client.on_envelope(
+            types.SimpleNamespace(
+                treasure_box_user=user,
+                treasure_box_data=types.SimpleNamespace(coins=50),
+            )
+        )
+        await self.client.on_emote(
+            types.SimpleNamespace(
+                user=user,
+                emote=types.SimpleNamespace(emote_id="em_1", image=types.SimpleNamespace(url=None)),
+            )
+        )
+        await self.client.on_question(types.SimpleNamespace(user=user, question="How are you?"))
+        await self.client.on_user_ranking_update(
+            types.SimpleNamespace(user=user, rank=2, label="Top 2 viewer!")
+        )
+        await self.client.on_ranking_update(
+            types.SimpleNamespace(type="weekly", rank=5, label="Weekly #5")
+        )
+        await self.client.on_mic_battle_start(
+            types.SimpleNamespace(
+                battle_users=[
+                    types.SimpleNamespace(user_id=10, nickname="HostA"),
+                    types.SimpleNamespace(user_id=20, nickname="HostB"),
+                ]
+            )
+        )
+        await self.client.on_mic_battle_update(
+            types.SimpleNamespace(
+                battle_status=1,
+                battle_armies=[
+                    types.SimpleNamespace(host_user_id=10, points=150),
+                    types.SimpleNamespace(host_user_id=20, points=90),
+                ],
+            )
+        )
+
+        call_dict = dict(self._state_calls())
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newMoreShare.Amount"], "10")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newEnvelope.Coins"], "50")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newEmote.EmoteID"], "em_1")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.newQuestion.Question"], "How are you?")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.userRankingUpdate.Rank"], "2")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.userRankingUpdate.Label"], "Top 2 viewer!")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.rankingUpdate.Type"], "weekly")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.rankingUpdate.Rank"], "5")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.micBattle.Users"], "HostA, HostB")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.micBattle.Status"], "Ongoing")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.micBattle.Host1.Points"], "150")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.micBattle.Host2.Points"], "90")
+
+        # Verify every emitted state ID exists in entry.tp
+        with open("entry.tp", "r", encoding="utf-8") as f:
+            entry = json.load(f)
+        defined_states = {
+            s["id"] for cat in entry["categories"] for s in cat.get("states", [])
+        }
+        emitted_states = {state_id for state_id, _ in self._state_calls()}
+        self.assertEqual(emitted_states - defined_states, set())
+
+    async def test_viewer_update_updates_and_clears_top_5(self):
+        top = [
+            types.SimpleNamespace(user=self._make_user("Top1", 101), coins_given=900),
+            types.SimpleNamespace(user=self._make_user("Top2", 102), coins_given=300),
+        ]
+        await self.client.on_viewercountUpdate(types.SimpleNamespace(viewer_count=45, top_viewers=top))
+        call_dict = dict(self._state_calls())
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.viewer_count"], "45")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.top_viewer_1.Name"], "Top1")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.top_viewer_2.CoinsGiven"], "300")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.top_viewer_3.Name"], "")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.top_viewer_5.CoinsGiven"], "")
+        self.assertEqual(self.mock_tp.createState.call_count, 0)
+
+    async def test_on_connect_sets_status_and_share_url(self):
+        fake_tiktok = MagicMock()
+        fake_tiktok.room_id = 999888
+        async def _room_info():
+            return {"share_url": "https://www.tiktok.com/@user/live"}
+        fake_tiktok.retrieve_room_info = _room_info
+        self.client.tiktok = fake_tiktok
+
+        await self.client.on_connect(types.SimpleNamespace())
+        call_dict = dict(self._state_calls())
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.plugin_status"], "Connected")
+        self.assertEqual(call_dict[f"{TPPEntry.PLUGIN_ID}.state.ShareURL"], "https://www.tiktok.com/@user/live")
+
+
+class TestPluginControls(unittest.TestCase):
+    def setUp(self):
+        self.mock_tp = MagicMock()
+        self.tp_patch = patch.object(plugin_main, "TPClient", self.mock_tp)
+        self.tp_patch.start()
+        plugin_main.tk = plugin_main.TikTok_Client()
+
+    def tearDown(self):
+        plugin_main.tk.stop_TikTok_Thread()
+        self.tp_patch.stop()
+
+    def test_handle_settings_autoconnect_and_action_disconnect(self):
+        with patch.object(plugin_main.tk, "start_thread") as mock_start, patch.object(
+            plugin_main.tk, "stop_TikTok_Thread"
+        ) as mock_stop:
+            plugin_main.handleSettings([{"TikTok Username": " @streamer "}, {"Auto Connect": "true"}])
+            self.assertEqual(plugin_main.tk.Username, "@streamer")
+            mock_start.assert_called_once()
+
+            plugin_main.onAction(
+                {"actionId": f"{TPPEntry.PLUGIN_ID}.act.Connect", "data": [{"value": "Disconnect"}]}
+            )
+            mock_stop.assert_called_once()
+
+    def test_notification_click_opens_release_url(self):
+        plugin_main.latest_update_tag = "v1.0.5"
+        with patch("main.webbrowser.open") as mock_open:
+            plugin_main.onNotificationClicked({"optionId": f"{TPPEntry.PLUGIN_ID}.tp.update.download"})
+        mock_open.assert_called_once_with(
+            "https://github.com/CehennemGibiyim/TikTok-Live-Events--TouchPortal/releases/tag/v1.0.5",
+            new=0,
+            autoraise=True,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

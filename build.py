@@ -91,6 +91,8 @@ if PLUGIN_ICON:
     ADDITIONAL_FILES.append("TikTokLive.png")
 
 ADDITIONAL_TPPSDK_ARGS = []
+# TouchPortal-API 1.7.9 tppbuild has a typo looking for ADDITINAL_TPPSDK_ARGS
+ADDITINAL_TPPSDK_ARGS = ADDITIONAL_TPPSDK_ARGS
 
 
 """

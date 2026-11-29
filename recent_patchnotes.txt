@@ -1,2 +1,2 @@
-Updated to support macOS & Linux
-Please update to remove notifcation.
+Fixed plugin lifecycle, chat/gift/like/join/top-viewer states, update checker, and Linux/macOS build scripts.
+Added support for MoreShare, Envelope, Emote, Question, User Ranking, Stream Ranking, and Mic Battle events.
