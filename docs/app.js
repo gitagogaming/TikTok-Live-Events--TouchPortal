@@ -276,18 +276,32 @@
     }
   }
 
+  let statusRefreshTimer = null;
+
+  function scheduleStatusRefresh() {
+    if (statusRefreshTimer) return;
+    statusRefreshTimer = setTimeout(async () => {
+      statusRefreshTimer = null;
+      try {
+        const resp = await fetch("./api/status", { cache: "no-store" });
+        if (resp.ok) renderSnapshot(await resp.json());
+      } catch {
+        // Ignore transient network errors
+      }
+    }, 100);
+  }
+
   function startSSE() {
     if (!isLiveBackend || typeof EventSource === "undefined") return;
     if (eventSource) eventSource.close();
     eventSource = new EventSource("./api/events");
-    eventSource.onmessage = async (ev) => {
+    eventSource.onmessage = (ev) => {
       try {
         const payload = JSON.parse(ev.data);
         if (payload.type === "snapshot") {
           renderSnapshot(payload.snapshot);
         } else if (payload.type === "state" || payload.type === "event") {
-          const resp = await fetch("./api/status");
-          if (resp.ok) renderSnapshot(await resp.json());
+          scheduleStatusRefresh();
         }
       } catch {
         // Ignore malformed SSE frame

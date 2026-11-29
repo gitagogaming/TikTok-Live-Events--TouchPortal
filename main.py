@@ -722,6 +722,17 @@ def main() -> int:
         default="stdout",
         help="Log to output stream: 'stdout' (default), 'stderr', or 'none'.",
     )
+    parser.add_argument(
+        "--web",
+        action="store_true",
+        help="Also start the live web dashboard alongside TouchPortal.",
+    )
+    parser.add_argument(
+        "--web-port",
+        type=int,
+        default=8080,
+        help="Port for the live web dashboard when --web is enabled (default: 8080).",
+    )
 
     opts = parser.parse_args()
     del parser
@@ -752,6 +763,17 @@ def main() -> int:
 
     g_log.info(f"Starting {TP_PLUGIN_INFO['name']} v{__version__} on {sys.platform}.")
 
+    web_srv = None
+    if opts.web:
+        try:
+            from web_server import start_web_server
+
+            web_srv, _ = start_web_server(host="0.0.0.0", port=opts.web_port, client=tk)
+            threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+            g_log.info(f"Web Dashboard listening on http://0.0.0.0:{opts.web_port}")
+        except Exception as e:
+            g_log.warning(f"Failed to start Web Dashboard: {e}")
+
     try:
         TPClient.connect()
         g_log.info("TP Client closed.")
@@ -764,6 +786,12 @@ def main() -> int:
         ret = -1
     finally:
         tk.stop_TikTok_Thread()
+        if web_srv is not None:
+            try:
+                web_srv.shutdown()
+                web_srv.server_close()
+            except Exception:
+                pass
         TPClient.disconnect()
 
     g_log.info(f"{TP_PLUGIN_INFO['name']} stopped.")
