@@ -53,6 +53,7 @@ from TikTokLive.types.events import (
 
 from TPPEntry import PLUGIN_ID, PLUGIN_NAME, TP_PLUGIN_INFO, __version__
 from obs_client import OBSWebSocketClient
+from storage import StreamDatabase
 from update_check import GITHUB_PLUGIN_NAME, GITHUB_USER_NAME, plugin_update_check
 
 g_log = Logger(name=PLUGIN_ID)
@@ -132,7 +133,7 @@ def _format_tiktok_error(exc: Exception) -> str:
 
 
 class TikTok_Client:
-    def __init__(self) -> None:
+    def __init__(self, db_path: Optional[str] = None) -> None:
         self.tiktok: Optional[TikTokLiveClient] = None
         self.isalive: bool = False
         self.startup: bool = False
@@ -161,6 +162,24 @@ class TikTok_Client:
         self.last_5_messages = deque(maxlen=5)
         self._avatar_cache: Dict[str, str] = {}
 
+        # Persistent SQLite store (loyalty + gift rules)
+        self.db = StreamDatabase(db_path=db_path)
+
+        # Pinned message / Q&A overlay state
+        self.pinned_message: Dict[str, object] = {
+            "active": False,
+            "kind": "comment",
+            "user": "",
+            "text": "",
+            "avatar": "",
+        }
+        self.last_gift_alert: Dict[str, object] = {
+            "customText": "",
+            "sound": "",
+            "customAudio": "",
+            "seq": 0,
+        }
+
         # Chat Poll state
         self.poll_active: bool = False
         self.poll_question: str = ""
@@ -185,6 +204,140 @@ class TikTok_Client:
 
     def _on_obs_status(self, connected: bool) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.obs.Connected", str(bool(connected)))
+
+    def _sync_loyalty_top_states(self) -> None:
+        top = self.db.get_top_loyalty(1)
+        if top:
+            _safe_update_state(f"{PLUGIN_ID}.state.loyalty.Top1User", top[0]["nickname"])
+            _safe_update_state(f"{PLUGIN_ID}.state.loyalty.Top1Points", top[0]["points"])
+        else:
+            _safe_update_state(f"{PLUGIN_ID}.state.loyalty.Top1User", "")
+            _safe_update_state(f"{PLUGIN_ID}.state.loyalty.Top1Points", "0")
+
+    def _award_loyalty(self, user, points: int, msg_delta: int = 0, like_delta: int = 0, diamond_delta: int = 0) -> None:
+        if user is None or points <= 0:
+            return
+        uid = str(getattr(user, "user_id", "") or getattr(user, "nickname", "") or "")
+        nick = str(getattr(user, "nickname", "") or uid)
+        if not uid:
+            return
+        self.db.add_points(uid, nick, points, msg_delta, like_delta, diamond_delta)
+        self._sync_loyalty_top_states()
+
+    def add_loyalty_points(self, identifier: str, points: int) -> int:
+        total = self.db.add_points(identifier, identifier, points)
+        self._sync_loyalty_top_states()
+        return total
+
+    def reset_loyalty_points(self) -> None:
+        self.db.reset_loyalty()
+        self._sync_loyalty_top_states()
+
+    def get_loyalty_state(self) -> Dict[str, object]:
+        return {
+            "top": self.db.get_top_loyalty(10),
+            "totalUsers": self.db.count_loyalty_users(),
+        }
+
+    def get_gift_rules(self) -> List[Dict[str, object]]:
+        return self.db.list_gift_rules()
+
+    def save_gift_rule(self, rule: Dict[str, object]) -> Dict[str, object]:
+        return self.db.save_gift_rule(rule)
+
+    def delete_gift_rule(self, rule_id: str) -> None:
+        self.db.delete_gift_rule(rule_id)
+
+    def _fire_gift_rule(self, rule: Dict[str, object], user_name: str, gift_name: str, count_val: int, diamonds: int) -> None:
+        tpl = str(rule.get("ttsTemplate") or "{user} {count}x {gift} gönderdi!")
+        formatted = (
+            tpl.replace("{user}", user_name or "İzleyici")
+            .replace("{gift}", gift_name or "Hediye")
+            .replace("{count}", str(count_val))
+            .replace("{diamonds}", str(diamonds))
+        )
+        sound_preset = str(rule.get("soundPreset") or "chime")
+        custom_audio = str(rule.get("customAudio") or "")
+        self.last_gift_alert = {
+            "customText": formatted,
+            "sound": sound_preset,
+            "customAudio": custom_audio,
+            "seq": int(self.last_gift_alert.get("seq", 0)) + 1,
+        }
+        _safe_update_state(f"{PLUGIN_ID}.state.giftAlert.CustomText", formatted)
+        _safe_update_state(f"{PLUGIN_ID}.state.giftAlert.Sound", sound_preset)
+        self.trigger_bool_event("giftAlert")
+        if rule.get("obsScene"):
+            self.obs.switch_scene(str(rule["obsScene"]))
+        if rule.get("obsSourceScene") and rule.get("obsSourceName"):
+            self.obs.toggle_source(
+                str(rule["obsSourceScene"]),
+                str(rule["obsSourceName"]),
+                True,
+                int(rule.get("obsSourceDuration") or 5),
+            )
+
+    def _evaluate_gift_rules(self, user_name: str, gift_name: str, count_val: int, total_diamonds: int) -> None:
+        for rule in self.db.list_gift_rules():
+            r_name = str(rule.get("giftName") or "").strip().lower()
+            if r_name and r_name != "*" and r_name != (gift_name or "").strip().lower():
+                continue
+            if total_diamonds >= int(rule.get("minDiamonds") or 1):
+                self._fire_gift_rule(rule, user_name, gift_name, count_val, total_diamonds)
+                break
+
+    def test_gift_rule(self, rule_id: str) -> Optional[Dict[str, object]]:
+        for rule in self.db.list_gift_rules():
+            if rule["id"] == rule_id:
+                self._fire_gift_rule(
+                    rule,
+                    "TestStreamer",
+                    rule.get("giftName") or "Lion",
+                    1,
+                    int(rule.get("minDiamonds") or 100),
+                )
+                return rule
+        return None
+
+    def pin_message(self, user: str, text: str, kind: str = "comment", avatar: str = "") -> None:
+        self.pinned_message = {
+            "active": True,
+            "kind": kind or "comment",
+            "user": str(user or "İzleyici"),
+            "text": str(text or ""),
+            "avatar": str(avatar or ""),
+        }
+        _safe_update_state(f"{PLUGIN_ID}.state.pinned.Active", "True")
+        _safe_update_state(f"{PLUGIN_ID}.state.pinned.User", self.pinned_message["user"])
+        _safe_update_state(f"{PLUGIN_ID}.state.pinned.Text", self.pinned_message["text"])
+        self.trigger_bool_event("messagePinned")
+
+    def pin_latest_message(self) -> bool:
+        if not self.last_5_messages:
+            return False
+        latest = self.last_5_messages[-1]
+        self.pin_message(
+            latest.get("nickname", ""),
+            latest.get("comment", ""),
+            "comment",
+            self._avatar_cache.get(latest.get("avatar_url") or "", ""),
+        )
+        return True
+
+    def unpin_message(self) -> None:
+        self.pinned_message = {
+            "active": False,
+            "kind": "comment",
+            "user": "",
+            "text": "",
+            "avatar": "",
+        }
+        _safe_update_state(f"{PLUGIN_ID}.state.pinned.Active", "False")
+        _safe_update_state(f"{PLUGIN_ID}.state.pinned.User", "")
+        _safe_update_state(f"{PLUGIN_ID}.state.pinned.Text", "")
+
+    def get_pinned_state(self) -> Dict[str, object]:
+        return dict(self.pinned_message)
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
@@ -442,6 +595,7 @@ class TikTok_Client:
         self._sync_giveaway_states()
         self.filtered_count = 0
         _safe_update_state(f"{PLUGIN_ID}.state.moderation.FilteredCount", "0")
+        self.unpin_message()
         self.reset_leaderboard()
         self._update_goal_progress()
         for key in ("viewer_count", "like_count", "follower_count", "ShareURL"):
@@ -659,6 +813,7 @@ class TikTok_Client:
         if eventType == "Like":
             likes_val = getattr(event, "likes", 1) or 1
             self._record_like_rate(int(likes_val))
+            self._award_loyalty(getattr(event, "user", None), max(1, min(20, int(likes_val) // 2 or 1)), like_delta=int(likes_val))
             total_likes_val = getattr(event, "total_likes", "")
             try:
                 if str(total_likes_val).strip() != "":
@@ -680,6 +835,7 @@ class TikTok_Client:
             user = getattr(event, "user", None)
             self._record_gifter(user, total_gift_diamonds)
             self._add_diamonds(total_gift_diamonds)
+            self._award_loyalty(user, max(5, total_gift_diamonds * 10), diamond_delta=total_gift_diamonds)
             gift_id = getattr(gift, "id", "") if gift else ""
             gift_name = getattr(gift_info, "name", "") if gift_info else ""
             _safe_update_state(f"{PLUGIN_ID}.state.newGift.GiftID", gift_id)
@@ -688,6 +844,13 @@ class TikTok_Client:
             _safe_update_state(f"{PLUGIN_ID}.state.newGift.DiamondCount", diamond_val)
             await self.update_userStates(user, "newGift")
             self.trigger_bool_event("newGift")
+
+            self._evaluate_gift_rules(
+                getattr(user, "nickname", "") if user else "",
+                gift_name,
+                count_val,
+                total_gift_diamonds,
+            )
 
             if total_gift_diamonds >= self.big_gift_threshold:
                 _safe_update_state(f"{PLUGIN_ID}.state.bigGift.GiftID", gift_id)
@@ -701,6 +864,7 @@ class TikTok_Client:
 
         elif eventType == "Follower":
             total_followers_val = getattr(event, "total_followers", "")
+            self._award_loyalty(getattr(event, "user", None), 25)
             try:
                 if str(total_followers_val).strip() != "":
                     self.current_followers = max(self.current_followers, int(total_followers_val))
@@ -712,6 +876,7 @@ class TikTok_Client:
             self.trigger_bool_event("newFollower")
 
         elif eventType == "Share":
+            self._award_loyalty(getattr(event, "user", None), 15)
             await self.update_userStates(getattr(event, "user", None), "newShare")
             self.trigger_bool_event("newShare")
 
@@ -731,6 +896,7 @@ class TikTok_Client:
             self._record_comment_rate()
             user = getattr(event, "user", None)
             self._record_chatter(user)
+            self._award_loyalty(user, 2, msg_delta=1)
             comment_text = getattr(event, "comment", "") or ""
             _safe_update_state(f"{PLUGIN_ID}.state.newComment.Message", comment_text)
             await self.update_userStates(user, "newComment")
@@ -757,6 +923,22 @@ class TikTok_Client:
                     )
                     self.trigger_bool_event("chatCommand")
                     self.obs.handle_tiktok_event("chatCommand", cmd_name, cmd_args)
+
+                    if cmd_name in ("puan", "points") and user is not None:
+                        uid = str(getattr(user, "user_id", "") or getattr(user, "nickname", "") or "")
+                        nick = str(getattr(user, "nickname", "") or uid)
+                        row = self.db.get_user_points(uid) or self.db.get_user_points(nick)
+                        pts = row["points"] if row else 0
+                        _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryUser", nick)
+                        _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryPoints", pts)
+                        self.trigger_bool_event("loyaltyQuery")
+                    elif cmd_name in ("top", "siralama"):
+                        top = self.db.get_top_loyalty(1)
+                        top_user = top[0]["nickname"] if top else ""
+                        top_pts = top[0]["points"] if top else 0
+                        _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryUser", top_user)
+                        _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryPoints", top_pts)
+                        self.trigger_bool_event("loyaltyQuery")
 
         elif eventType == "Envelope":
             box_data = getattr(event, "treasure_box_data", None)
@@ -1294,6 +1476,25 @@ def onAction(data):
             except (TypeError, ValueError):
                 dur = 5
             tk.obs.toggle_source(sc, src, True, dur)
+
+    elif action_id == f"{PLUGIN_ID}.act.AddLoyaltyPoints":
+        if len(action_data) >= 2:
+            u = (action_data[0].get("value") or "").strip()
+            try:
+                pts = int(action_data[1].get("value") or 0)
+            except (TypeError, ValueError):
+                pts = 0
+            if u and pts > 0:
+                tk.add_loyalty_points(u, pts)
+
+    elif action_id == f"{PLUGIN_ID}.act.ResetLoyaltyPoints":
+        tk.reset_loyalty_points()
+
+    elif action_id == f"{PLUGIN_ID}.act.PinLatestMessage":
+        tk.pin_latest_message()
+
+    elif action_id == f"{PLUGIN_ID}.act.UnpinMessage":
+        tk.unpin_message()
 
 
 # Shutdown handler

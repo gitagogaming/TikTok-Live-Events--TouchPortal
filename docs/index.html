@@ -13,7 +13,7 @@
       <img src="./TikTokLive.png" alt="TikTokLive" class="brand-logo" />
       <div>
         <h1>TikTok Live Events</h1>
-        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v109</span></p>
+        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v110</span></p>
       </div>
     </div>
     <div class="status-cluster">
@@ -113,6 +113,13 @@
           <div class="panel-header">
             <h2 data-i18n="chatPanelTitle">Son 5 Sohbet Mesajı</h2>
             <span class="badge">message_1 – message_5</span>
+          </div>
+          <div id="pinnedBanner" class="notice hidden" style="margin-bottom: 10px; justify-content: space-between; align-items: center;">
+            <div>
+              <strong>📌 <span id="pinnedBannerUser"></span>:</strong>
+              <span id="pinnedBannerText"></span>
+            </div>
+            <button type="button" id="unpinMsgBtn" class="btn btn-ghost btn-sm" data-i18n="unpinBtn">Sabitlemeyi Kaldır</button>
           </div>
           <ul id="chatList" class="chat-list">
             <li class="empty-state">Henüz mesaj yok. Bağlanın veya Demo Olay Gönder'e basın.</li>
@@ -293,6 +300,56 @@
           </div>
         </section>
 
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="loyaltyTitle">Kalıcı Sadakat Puanı (!puan / !top)</h2>
+            <span id="loyaltyBadge" class="badge">0 izleyici</span>
+          </div>
+          <form id="loyaltyAddForm" class="inline-two" style="margin-bottom: 10px;">
+            <input id="loyaltyUserInput" type="text" placeholder="Kullanıcı adı" />
+            <div class="inline-two">
+              <input id="loyaltyPtsInput" type="number" min="1" value="50" placeholder="Puan" />
+              <button type="submit" class="btn btn-secondary btn-sm" data-i18n="loyaltyAddBtn">+ Puan Ekle</button>
+            </div>
+          </form>
+          <ol id="loyaltyList" class="top-list">
+            <li class="empty-state">Henüz puan kaydı yok...</li>
+          </ol>
+          <div class="control-actions" style="margin-top: 10px;">
+            <button type="button" id="loyaltyResetBtn" class="btn btn-danger btn-sm" data-i18n="loyaltyResetBtn">Puanları Sıfırla</button>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="giftRulesTitle">Hediye Tetikleyicileri (Ses &amp; TTS &amp; OBS)</h2>
+            <span id="giftRulesBadge" class="badge">0 kural</span>
+          </div>
+          <form id="giftRuleForm" class="stack-form">
+            <div class="inline-two">
+              <input id="grGiftNameInput" type="text" placeholder="Hediye adı (* = herhangi)" value="Lion" />
+              <input id="grMinDiamondsInput" type="number" min="1" placeholder="Min Elmas" value="100" />
+            </div>
+            <input id="grTtsInput" type="text" placeholder="TTS Şablonu: {user} {count}x {gift} gönderdi!" value="{user} {count}x {gift} gönderdi!" />
+            <div class="inline-two">
+              <select id="grSoundSelect">
+                <option value="chime">Ses: Chime</option>
+                <option value="fanfare">Ses: Fanfare</option>
+                <option value="laser">Ses: Laser</option>
+                <option value="coin">Ses: Coin</option>
+              </select>
+              <input id="grObsSceneInput" type="text" placeholder="OBS Sahnesi (opsiyonel)" />
+            </div>
+            <div class="inline-two">
+              <input id="grAudioFileInput" type="file" accept="audio/*" title="Özel MP3/WAV (opsiyonel, max ~400KB)" />
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="giftRuleSaveBtn">Kural Ekle / Kaydet</button>
+            </div>
+          </form>
+          <ul id="giftRulesList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz özel hediye kuralı yok.</li>
+          </ul>
+        </section>
+
         <section class="card panel panel-wide">
           <div class="panel-header">
             <h2 data-i18n="overlayBuilderTitle">OBS Overlay Görsel Özelleştirici (URL Oluşturucu)</h2>
@@ -302,6 +359,7 @@
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="stats" checked /> <span data-i18n="ovStats">İstatistikler</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="goals" checked /> <span data-i18n="ovGoals">Hedef Barı</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="poll" checked /> <span data-i18n="ovPoll">Canlı Anket</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="pinned" checked /> <span data-i18n="ovPinned">Sabit Mesaj</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="top" checked /> <span data-i18n="ovTop">Top İzleyici</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="leaderboard" checked /> <span data-i18n="ovLeaderboard">Lider Tablosu</span></label>
             <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="chat" checked /> <span data-i18n="ovChat">Sohbet</span></label>

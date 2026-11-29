@@ -1,4 +1,4 @@
-__version__ = 109
+__version__ = 110
 PLUGIN_ID = "gitago.TikTokLive"
 PLUGIN_NAME = "TikTokLive"
 PLUGIN_FOLDER = "TikTokLive"
@@ -213,6 +213,18 @@ TP_PLUGIN_CATEGORIES = {
     "OBS Studio": {
         'id': PLUGIN_ID + ".obs",
         'name': "TikTokLive OBS WebSocket",
+    },
+    "Loyalty & Points": {
+        'id': PLUGIN_ID + ".loyalty",
+        'name': "TikTokLive Loyalty & Points",
+    },
+    "Gift Triggers": {
+        'id': PLUGIN_ID + ".giftAlerts",
+        'name': "TikTokLive Gift Triggers",
+    },
+    "Pinned Message": {
+        'id': PLUGIN_ID + ".pinned",
+        'name': "TikTokLive Pinned Message",
     },
 }
 
@@ -444,6 +456,60 @@ TP_PLUGIN_ACTIONS = {
                 'default': "5"
             }
         }
+    },
+    'AddLoyaltyPoints': {
+        'category': "Loyalty & Points",
+        'id': PLUGIN_ID + ".act.AddLoyaltyPoints",
+        'name': "TikTok | Add Loyalty Points",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Award bonus loyalty points to a viewer",
+        'format': "Add $[2] loyalty points to $[1]",
+        'data': {
+            'User': {
+                'id': PLUGIN_ID + ".act.AddLoyaltyPoints.user",
+                'type': "text",
+                'label': "Username",
+                'default': ""
+            },
+            'Points': {
+                'id': PLUGIN_ID + ".act.AddLoyaltyPoints.points",
+                'type': "text",
+                'label': "Points",
+                'default': "50"
+            }
+        }
+    },
+    'ResetLoyaltyPoints': {
+        'category': "Loyalty & Points",
+        'id': PLUGIN_ID + ".act.ResetLoyaltyPoints",
+        'name': "TikTok | Reset Loyalty Points",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Reset all persistent viewer loyalty points",
+        'format': "Reset all viewer loyalty points",
+    },
+    'PinLatestMessage': {
+        'category': "Pinned Message",
+        'id': PLUGIN_ID + ".act.PinLatestMessage",
+        'name': "TikTok | Pin Latest Message",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Pin the most recent chat message or question to the OBS overlay",
+        'format': "Pin latest chat message to overlay",
+    },
+    'UnpinMessage': {
+        'category': "Pinned Message",
+        'id': PLUGIN_ID + ".act.UnpinMessage",
+        'name': "TikTok | Unpin Message",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Remove the currently pinned message from the OBS overlay",
+        'format': "Unpin message from overlay",
     },
 }
 
@@ -997,6 +1063,78 @@ TP_PLUGIN_STATES = {
         'default': "",
         'desc': "TikTok | Mic Battle: Host 2 Points",
     },
+    'Loyalty Top 1 User': {
+        'category': "Loyalty & Points",
+        'id': PLUGIN_ID + ".state.loyalty.Top1User",
+        'desc': "TikTok | Loyalty: Top 1 Viewer",
+        'default': ""
+    },
+    'Loyalty Top 1 Points': {
+        'category': "Loyalty & Points",
+        'id': PLUGIN_ID + ".state.loyalty.Top1Points",
+        'desc': "TikTok | Loyalty: Top 1 Points",
+        'default': "0"
+    },
+    'Loyalty Query User': {
+        'category': "Loyalty & Points",
+        'id': PLUGIN_ID + ".state.loyalty.LastQueryUser",
+        'desc': "TikTok | Loyalty: Last !puan User",
+        'default': ""
+    },
+    'Loyalty Query Points': {
+        'category': "Loyalty & Points",
+        'id': PLUGIN_ID + ".state.loyalty.LastQueryPoints",
+        'desc': "TikTok | Loyalty: Last !puan Points",
+        'default': "0"
+    },
+    'Loyalty Query Trigger': {
+        'category': "Loyalty & Points",
+        'id': PLUGIN_ID + ".state.loyaltyQuery",
+        'desc': "TikTok | Loyalty Query Trigger",
+        'default': "False"
+    },
+    'Gift Alert Trigger': {
+        'category': "Gift Triggers",
+        'id': PLUGIN_ID + ".state.giftAlert",
+        'desc': "TikTok | Custom Gift Trigger",
+        'default': "False"
+    },
+    'Gift Alert Custom Text': {
+        'category': "Gift Triggers",
+        'id': PLUGIN_ID + ".state.giftAlert.CustomText",
+        'desc': "TikTok | Gift Trigger: Custom TTS Text",
+        'default': ""
+    },
+    'Gift Alert Sound': {
+        'category': "Gift Triggers",
+        'id': PLUGIN_ID + ".state.giftAlert.Sound",
+        'desc': "TikTok | Gift Trigger: Sound Preset",
+        'default': ""
+    },
+    'Pinned Active': {
+        'category': "Pinned Message",
+        'id': PLUGIN_ID + ".state.pinned.Active",
+        'desc': "TikTok | Pinned Message: Active",
+        'default': "False"
+    },
+    'Pinned User': {
+        'category': "Pinned Message",
+        'id': PLUGIN_ID + ".state.pinned.User",
+        'desc': "TikTok | Pinned Message: Username",
+        'default': ""
+    },
+    'Pinned Text': {
+        'category': "Pinned Message",
+        'id': PLUGIN_ID + ".state.pinned.Text",
+        'desc': "TikTok | Pinned Message: Text",
+        'default': ""
+    },
+    'Pinned Trigger': {
+        'category': "Pinned Message",
+        'id': PLUGIN_ID + ".state.messagePinned",
+        'desc': "TikTok | Message Pinned Trigger",
+        'default': "False"
+    },
 }
 
 
@@ -1258,5 +1396,35 @@ TP_PLUGIN_EVENTS = {
         'valueType': "choice",
         'valueChoices': ['True'],
         'valueStateId': PLUGIN_ID + ".state.giveawayWinner",
+    },
+    "20": {
+        'id': PLUGIN_ID + ".event.loyaltyQuery",
+        'name': "TikTok | Loyalty Points Queried",
+        'category': "Loyalty & Points",
+        'format': "When a viewer checks !puan / !top $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.loyaltyQuery",
+    },
+    "21": {
+        'id': PLUGIN_ID + ".event.giftAlert",
+        'name': "TikTok | Custom Gift Trigger Fired",
+        'category': "Gift Triggers",
+        'format': "When a custom gift trigger rule matches $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.giftAlert",
+    },
+    "22": {
+        'id': PLUGIN_ID + ".event.messagePinned",
+        'name': "TikTok | Message Pinned",
+        'category': "Pinned Message",
+        'format': "When a message is pinned to overlay $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.messagePinned",
     },
 }

@@ -112,6 +112,15 @@ body.theme-minimal .chat-bubble {
   backdrop-filter: none;
 }
 
+.pinned-card {
+  border-color: rgba(37, 244, 238, 0.55);
+}
+
+.pinned-text {
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
 .alert-tag {
   background: rgba(0, 0, 0, 0.45);
   border-radius: 999px;

@@ -15,6 +15,9 @@ dist/
 *.spec
 *.tpp
 
-# Logs
+# Logs & local runtime databases
 *.log
 log.txt
+*.db
+*.sqlite*
+data/
