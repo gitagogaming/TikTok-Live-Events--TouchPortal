@@ -85,8 +85,9 @@ with open(entry, "r") as f:
 If you have any required file(s) that your plugin needs, put them in this list.
 """
 ADDITIONAL_FILES = [
-    "start.sh"
-    ]
+    "start.sh",
+    "docs",
+]
 if PLUGIN_ICON:
     ADDITIONAL_FILES.append("TikTokLive.png")
 
@@ -99,7 +100,10 @@ ADDITINAL_TPPSDK_ARGS = ADDITIONAL_TPPSDK_ARGS
 Any additional arguments to be passed to Pyinstaller. Optional.
 """
 ADDITIONAL_PYINSTALLER_ARGS = [
-    "--log-level=WARN", "--noconsole"
+    "--log-level=WARN",
+    "--noconsole",
+    "--hidden-import=web_server",
+    "--hidden-import=scripts.generate_web_data",
 ]
 
 # validateBuild()

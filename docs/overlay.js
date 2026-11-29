@@ -4,9 +4,16 @@
   const customBackend = (params.get("backend") || localStorage.getItem("tiktoklive_backend_url") || "").replace(/\/+$/, "");
   const ttsEnabled = params.get("tts") === "1";
   const soundEnabled = params.get("sound") === "1";
+  const overlayLang = (params.get("lang") || "tr").toLowerCase() === "en" ? "en-US" : "tr-TR";
+  const rawScale = Number.parseFloat(params.get("scale") || "1");
+  const scale = Number.isFinite(rawScale) ? Math.min(2.0, Math.max(0.5, rawScale)) : 1;
   const theme = (params.get("theme") || "dark").toLowerCase();
   if (theme === "neon" || theme === "minimal") {
     document.body.classList.add(`theme-${theme}`);
+  }
+  const overlayRoot = document.querySelector(".overlay-root");
+  if (overlayRoot && scale !== 1) {
+    overlayRoot.style.zoom = String(scale);
   }
 
   const statsBar = document.getElementById("statsBar");
@@ -64,7 +71,7 @@
     if (!ttsEnabled || !text || typeof window.speechSynthesis === "undefined") return;
     try {
       const utt = new SpeechSynthesisUtterance(text);
-      utt.lang = "tr-TR";
+      utt.lang = overlayLang;
       window.speechSynthesis.speak(utt);
     } catch {
       // ignore

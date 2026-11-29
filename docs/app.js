@@ -36,10 +36,42 @@
 
   const I18N = {
     tr: {
+      subtitleText: "TouchPortal Eklentisi & Canlı Web Kontrol Paneli",
       tabDashboard: "Canlı Panel",
       tabStudio: "Anket, Çekiliş & OBS",
       tabCatalog: "Event & State Kataloğu",
       tabGithub: "GitHub & Otomasyon",
+      usernamePlaceholder: "TikTok kullanıcı adı (örn. @kullanici)",
+      connectBtn: "Bağlan",
+      disconnectBtn: "Bağlantıyı Kes",
+      demoBtn: "Demo Olay Gönder",
+      clearSessionBtn: "Oturumu Temizle",
+      exportJsonBtn: "JSON İndir",
+      exportCsvBtn: "CSV İndir",
+      shareUrlLink: "Canlı Yayın Linki",
+      connectServerBtn: "Sunucuya Bağlan",
+      resetBackendBtn: "Bağlantıyı Sıfırla",
+      metricViewers: "Anlık İzleyici",
+      metricLikes: "Toplam Beğeni",
+      metricFollowers: "Takipçi Sayısı",
+      metricDiamonds: "Toplam Elmas (Oturum)",
+      metricCpm: "Yorum / Dk",
+      metricLpm: "Beğeni / Dk",
+      metricChannel: "Aktif Kanal",
+      chatPanelTitle: "Son 5 Sohbet Mesajı",
+      topViewersTitle: "Top 5 İzleyici",
+      goalsTitle: "Yayın Hedefleri (Live Goals)",
+      goalDiamonds: "💎 Elmas Hedefi",
+      goalFollowers: "👤 Takipçi Hedefi",
+      goalLikes: "❤️ Beğeni Hedefi",
+      updateGoalsBtn: "Hedefleri Güncelle",
+      leaderboardTitle: "Oturum Lider Tablosu & Ses / TTS",
+      ttsLabel: "Sohbet TTS",
+      ttsCmdOnlyLabel: "Sadece !tts",
+      soundLabel: "Uyarı Sesi",
+      topGiftersTitle: "🏆 En Çok Elmas",
+      topChattersTitle: "💬 En Çok Mesaj",
+      eventFeedTitle: "Canlı Event Akışı",
       pollTitle: "Canlı Sohbet Anketi (!1 / !2)",
       pollStart: "Anket Başlat",
       pollStop: "Anketi Bitir",
@@ -51,13 +83,60 @@
       modBlockLinks: "Link içeren mesajları engelle",
       modSave: "Filtreyi Kaydet",
       obsWsTitle: "OBS Studio WebSocket v5",
+      obsConnectBtn: "OBS Bağlan",
+      obsSaveRulesBtn: "Kuralları Kaydet",
+      obsDisconnectBtn: "OBS Kes",
+      obsScenesTitle: "Hızlı Sahne Geçişi",
       overlayBuilderTitle: "OBS Overlay Görsel Özelleştirici (URL Oluşturucu)",
+      ovStats: "İstatistikler",
+      ovGoals: "Hedef Barı",
+      ovPoll: "Canlı Anket",
+      ovTop: "Top İzleyici",
+      ovLeaderboard: "Lider Tablosu",
+      ovChat: "Sohbet",
+      ovAlerts: "Uyarılar",
+      ovSound: "Ses (?sound=1)",
+      ovScale: "Ölçek:",
+      copyUrlBtn: "URL Kopyala",
+      openPreviewBtn: "Önizlemeyi Aç",
     },
     en: {
+      subtitleText: "TouchPortal Plugin & Live Web Control Panel",
       tabDashboard: "Live Dashboard",
       tabStudio: "Poll, Giveaway & OBS",
       tabCatalog: "Event & State Catalog",
       tabGithub: "GitHub & Automation",
+      usernamePlaceholder: "TikTok username (e.g. @user)",
+      connectBtn: "Connect",
+      disconnectBtn: "Disconnect",
+      demoBtn: "Send Demo Event",
+      clearSessionBtn: "Clear Session",
+      exportJsonBtn: "Download JSON",
+      exportCsvBtn: "Download CSV",
+      shareUrlLink: "Live Stream Link",
+      connectServerBtn: "Connect Server",
+      resetBackendBtn: "Reset Server",
+      metricViewers: "Live Viewers",
+      metricLikes: "Total Likes",
+      metricFollowers: "Followers",
+      metricDiamonds: "Total Diamonds (Session)",
+      metricCpm: "Comments / Min",
+      metricLpm: "Likes / Min",
+      metricChannel: "Active Channel",
+      chatPanelTitle: "Last 5 Chat Messages",
+      topViewersTitle: "Top 5 Viewers",
+      goalsTitle: "Live Goals",
+      goalDiamonds: "💎 Diamond Goal",
+      goalFollowers: "👤 Follower Goal",
+      goalLikes: "❤️ Like Goal",
+      updateGoalsBtn: "Update Goals",
+      leaderboardTitle: "Session Leaderboard & Audio / TTS",
+      ttsLabel: "Chat TTS",
+      ttsCmdOnlyLabel: "Only !tts",
+      soundLabel: "Alert Sound",
+      topGiftersTitle: "🏆 Top Gifters",
+      topChattersTitle: "💬 Top Chatters",
+      eventFeedTitle: "Live Event Feed",
       pollTitle: "Live Chat Poll (!1 / !2)",
       pollStart: "Start Poll",
       pollStop: "Stop Poll",
@@ -69,7 +148,22 @@
       modBlockLinks: "Block messages containing links",
       modSave: "Save Filter",
       obsWsTitle: "OBS Studio WebSocket v5",
+      obsConnectBtn: "Connect OBS",
+      obsSaveRulesBtn: "Save Rules",
+      obsDisconnectBtn: "Disconnect OBS",
+      obsScenesTitle: "Quick Scene Switch",
       overlayBuilderTitle: "OBS Overlay Visual Customizer (URL Builder)",
+      ovStats: "Stats",
+      ovGoals: "Goal Bar",
+      ovPoll: "Live Poll",
+      ovTop: "Top Viewers",
+      ovLeaderboard: "Leaderboard",
+      ovChat: "Chat",
+      ovAlerts: "Alerts",
+      ovSound: "Sound (?sound=1)",
+      ovScale: "Scale:",
+      copyUrlBtn: "Copy URL",
+      openPreviewBtn: "Open Preview",
     },
   };
   let currentLang = localStorage.getItem("tiktoklive_lang") || "tr";
@@ -163,9 +257,13 @@
     obsAllowCmdChk: document.getElementById("obsAllowCmdChk"),
     obsSaveRulesBtn: document.getElementById("obsSaveRulesBtn"),
     obsDisconnectBtn: document.getElementById("obsDisconnectBtn"),
+    obsScenesWrap: document.getElementById("obsScenesWrap"),
+    obsScenesList: document.getElementById("obsScenesList"),
     ovTtsOpt: document.getElementById("ovTtsOpt"),
     ovSoundOpt: document.getElementById("ovSoundOpt"),
     ovThemeOpt: document.getElementById("ovThemeOpt"),
+    ovScaleOpt: document.getElementById("ovScaleOpt"),
+    ovScaleVal: document.getElementById("ovScaleVal"),
     generatedOverlayUrl: document.getElementById("generatedOverlayUrl"),
     copyOverlayUrlBtn: document.getElementById("copyOverlayUrlBtn"),
     openGeneratedOverlayBtn: document.getElementById("openGeneratedOverlayBtn"),
@@ -231,7 +329,7 @@
     if (!text || typeof window.speechSynthesis === "undefined") return;
     try {
       const utt = new SpeechSynthesisUtterance(text);
-      utt.lang = "tr-TR";
+      utt.lang = currentLang === "en" ? "en-US" : "tr-TR";
       utt.volume = Number(els.audioVolumeRange?.value || 0.6);
       window.speechSynthesis.speak(utt);
     } catch {
@@ -317,35 +415,49 @@
       const k = el.getAttribute("data-i18n");
       if (dict[k]) el.textContent = dict[k];
     });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-placeholder");
+      if (dict[k]) el.setAttribute("placeholder", dict[k]);
+    });
     if (els.langToggleBtn) {
       els.langToggleBtn.textContent = currentLang === "tr" ? "TR / EN" : "EN / TR";
     }
+    renderPoll(latestSnapshot.poll);
+    renderGiveaway(latestSnapshot.giveaway);
+    renderModeration(latestSnapshot.moderation);
+    renderObs(latestSnapshot.obs);
+    updateOverlayBuilderUrl();
   }
 
   function renderPoll(poll) {
     if (!poll || !els.pollStatusBadge) return;
-    els.pollStatusBadge.textContent = poll.active ? `Aktif (${poll.totalVotes || 0})` : "Pasif";
-    els.pollOpt1Label.textContent = `!1 ${poll.option1 || "Seçenek 1"}`;
+    const isEn = currentLang === "en";
+    els.pollStatusBadge.textContent = poll.active
+      ? `${isEn ? "Active" : "Aktif"} (${poll.totalVotes || 0})`
+      : isEn ? "Inactive" : "Pasif";
+    els.pollOpt1Label.textContent = `!1 ${poll.option1 || (isEn ? "Option 1" : "Seçenek 1")}`;
     els.pollOpt1Stats.textContent = `${poll.option1Votes || 0} (%${poll.option1Pct || 0})`;
     els.pollOpt1Bar.style.width = `${poll.option1Pct || 0}%`;
-    els.pollOpt2Label.textContent = `!2 ${poll.option2 || "Seçenek 2"}`;
+    els.pollOpt2Label.textContent = `!2 ${poll.option2 || (isEn ? "Option 2" : "Seçenek 2")}`;
     els.pollOpt2Stats.textContent = `${poll.option2Votes || 0} (%${poll.option2Pct || 0})`;
     els.pollOpt2Bar.style.width = `${poll.option2Pct || 0}%`;
   }
 
   function renderGiveaway(gw) {
     if (!gw || !els.giveawayBadge) return;
-    els.giveawayBadge.textContent = `${gw.entriesCount || 0} katılımcı${gw.active ? " (Aktif)" : ""}`;
+    const isEn = currentLang === "en";
+    els.giveawayBadge.textContent = `${gw.entriesCount || 0} ${isEn ? "entries" : "katılımcı"}${gw.active ? (isEn ? " (Active)" : " (Aktif)") : ""}`;
     els.giveawayWinnerText.textContent = gw.winner
       ? `${gw.winner} (ID: ${gw.winnerUserId || "-"})`
       : gw.active
-      ? `Sohbette "${gw.keyword}" yazanlar ekleniyor...`
-      : "Henüz çekiliş yapılmadı.";
+      ? (isEn ? `Collecting "${gw.keyword}" in chat...` : `Sohbette "${gw.keyword}" yazanlar ekleniyor...`)
+      : (isEn ? "No winner drawn yet." : "Henüz çekiliş yapılmadı.");
   }
 
   function renderModeration(mod) {
     if (!mod || !els.modFilteredBadge) return;
-    els.modFilteredBadge.textContent = `${mod.filteredCount || 0} engellendi`;
+    const isEn = currentLang === "en";
+    els.modFilteredBadge.textContent = `${mod.filteredCount || 0} ${isEn ? "blocked" : "engellendi"}`;
     if (document.activeElement !== els.modBlockedWordsInput && !els.modBlockedWordsInput.dataset.edited) {
       els.modBlockedWordsInput.value = (mod.blockedWords || []).join(", ");
     }
@@ -354,7 +466,12 @@
 
   function renderObs(obs) {
     if (!obs || !els.obsWsBadge) return;
-    els.obsWsBadge.textContent = obs.connected ? "OBS Bağlı" : obs.lastError ? `Hata: ${obs.lastError}` : "Disconnected";
+    const isEn = currentLang === "en";
+    els.obsWsBadge.textContent = obs.connected
+      ? (isEn ? "OBS Connected" : "OBS Bağlı")
+      : obs.lastError
+      ? `${isEn ? "Error" : "Hata"}: ${obs.lastError}`
+      : "Disconnected";
     if (obs.rules) {
       if (document.activeElement !== els.obsBigGiftSceneInput && !els.obsBigGiftSceneInput.dataset.edited) {
         els.obsBigGiftSceneInput.value = obs.rules.bigGiftScene || "";
@@ -363,6 +480,20 @@
         els.obsBattleSceneInput.value = obs.rules.battleScene || "";
       }
       els.obsAllowCmdChk.checked = Boolean(obs.rules.allowSceneCommand);
+    }
+    if (els.obsScenesWrap && els.obsScenesList) {
+      const scenes = obs.scenes || [];
+      if (obs.connected && scenes.length > 0) {
+        els.obsScenesWrap.classList.remove("hidden");
+        els.obsScenesList.innerHTML = scenes
+          .map(
+            (sc) => `<button type="button" class="obs-scene-btn${sc === obs.currentScene ? " active" : ""}" data-scene="${escapeHtml(sc)}">${escapeHtml(sc)}</button>`
+          )
+          .join("");
+      } else {
+        els.obsScenesWrap.classList.add("hidden");
+        els.obsScenesList.innerHTML = "";
+      }
     }
   }
 
@@ -378,6 +509,10 @@
     if (els.ovSoundOpt?.checked) params.set("sound", "1");
     const theme = els.ovThemeOpt?.value || "dark";
     if (theme !== "dark") params.set("theme", theme);
+    const scaleVal = Number(els.ovScaleOpt?.value || 1);
+    if (els.ovScaleVal) els.ovScaleVal.textContent = `${scaleVal.toFixed(1)}x`;
+    if (scaleVal !== 1) params.set("scale", scaleVal.toFixed(1));
+    if (currentLang === "en") params.set("lang", "en");
     if (isLiveBackend && apiBase !== ".") params.set("backend", apiBase);
     const qs = params.toString();
     const built = `./overlay.html${qs ? `?${qs}` : ""}`;
@@ -491,6 +626,22 @@
       "TouchPortal + Web paneli senkron!",
       "Selamlar herkese 👋",
     ];
+    if (localDemoState.poll.active) {
+      if (Math.random() < 0.5) {
+        localDemoState.poll.option1Votes += 1;
+        comments.unshift("!1");
+      } else {
+        localDemoState.poll.option2Votes += 1;
+        comments.unshift("!2");
+      }
+      const tot = localDemoState.poll.option1Votes + localDemoState.poll.option2Votes;
+      localDemoState.poll.totalVotes = tot;
+      localDemoState.poll.option1Pct = tot ? Math.floor((localDemoState.poll.option1Votes / tot) * 100) : 0;
+      localDemoState.poll.option2Pct = tot ? Math.floor((localDemoState.poll.option2Votes / tot) * 100) : 0;
+    }
+    if (localDemoState.giveaway.active) {
+      localDemoState.giveaway.entriesCount += 1;
+    }
     const now = new Date().toLocaleTimeString("tr-TR", { hour12: false });
     const user = names[Math.floor(Math.random() * names.length)];
     const comment = comments[Math.floor(Math.random() * comments.length)];
@@ -854,6 +1005,9 @@
       localDemoState.goals.likes.current = 0;
       localDemoState.goals.likes.progress = 0;
       localDemoState.leaderboard = { topGifters: [], topChatters: [] };
+      localDemoState.poll = { active: false, question: "", option1: "Valorant", option1Votes: 0, option1Pct: 0, option2: "CS2", option2Votes: 0, option2Pct: 0, totalVotes: 0 };
+      localDemoState.giveaway = { active: false, keyword: "!katil", entriesCount: 0, winner: "", winnerUserId: "" };
+      localDemoState.moderation.filteredCount = 0;
       renderSnapshot(localDemoState);
       showToast("Demo oturumu temizlendi.");
       return;
@@ -989,11 +1143,17 @@
       showToast("Demo anketi başlatıldı.");
       return;
     }
-    const resp = await fetch(apiUrl("/api/poll"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) {
-      renderSnapshot(data.snapshot);
-      showToast("Canlı anket başlatıldı!");
+    try {
+      const resp = await fetch(apiUrl("/api/poll"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Canlı anket başlatıldı!");
+      } else {
+        showToast(data.error || "Anket başlatılamadı.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 
@@ -1003,9 +1163,13 @@
       renderSnapshot(localDemoState);
       return;
     }
-    const resp = await fetch(apiUrl("/api/poll"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop" }) });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    try {
+      const resp = await fetch(apiUrl("/api/poll"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop" }) });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
+    }
   });
 
   els.giveawayForm?.addEventListener("submit", async (e) => {
@@ -1017,11 +1181,17 @@
       showToast("Demo çekilişi başlatıldı.");
       return;
     }
-    const resp = await fetch(apiUrl("/api/giveaway"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", keyword }) });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) {
-      renderSnapshot(data.snapshot);
-      showToast("Çekiliş başlatıldı!");
+    try {
+      const resp = await fetch(apiUrl("/api/giveaway"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", keyword }) });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Çekiliş başlatıldı!");
+      } else {
+        showToast(data.error || "Çekiliş başlatılamadı.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 
@@ -1034,13 +1204,17 @@
       showToast("Demo kazananı seçildi!");
       return;
     }
-    const resp = await fetch(apiUrl("/api/giveaway"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "draw" }) });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) {
-      renderSnapshot(data.snapshot);
-      showToast("Kazanan seçildi!");
-    } else {
-      showToast(data.error || "Henüz katılımcı yok.");
+    try {
+      const resp = await fetch(apiUrl("/api/giveaway"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "draw" }) });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Kazanan seçildi!");
+      } else {
+        showToast(data.error || "Henüz katılımcı yok.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 
@@ -1051,9 +1225,13 @@
       renderSnapshot(localDemoState);
       return;
     }
-    const resp = await fetch(apiUrl("/api/giveaway"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop" }) });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    try {
+      const resp = await fetch(apiUrl("/api/giveaway"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop" }) });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
+    }
   });
 
   els.modBlockedWordsInput?.addEventListener("input", () => { els.modBlockedWordsInput.dataset.edited = "1"; });
@@ -1070,12 +1248,18 @@
       showToast("Demo moderasyon filtresi güncellendi.");
       return;
     }
-    const resp = await fetch(apiUrl("/api/moderation"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) {
-      delete els.modBlockedWordsInput.dataset.edited;
-      renderSnapshot(data.snapshot);
-      showToast("Moderasyon filtresi kaydedildi.");
+    try {
+      const resp = await fetch(apiUrl("/api/moderation"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        delete els.modBlockedWordsInput.dataset.edited;
+        renderSnapshot(data.snapshot);
+        showToast("Moderasyon filtresi kaydedildi.");
+      } else {
+        showToast(data.error || "Moderasyon kaydedilemedi.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 
@@ -1088,52 +1272,86 @@
       showToast("OBS WebSocket yerel Python sunucusu gerektirir.");
       return;
     }
-    const resp = await fetch(apiUrl("/api/obs"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "connect", url: els.obsUrlInput.value.trim(), password: els.obsPwInput.value }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) {
-      renderSnapshot(data.snapshot);
-      showToast("OBS WebSocket bağlantısı başlatıldı.");
+    try {
+      const resp = await fetch(apiUrl("/api/obs"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "connect", url: els.obsUrlInput.value.trim(), password: els.obsPwInput.value }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("OBS WebSocket bağlantısı başlatıldı.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 
   els.obsSaveRulesBtn?.addEventListener("click", async () => {
     if (!isLiveBackend) return;
-    const resp = await fetch(apiUrl("/api/obs"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "rules",
-        rules: {
-          bigGiftScene: els.obsBigGiftSceneInput.value.trim(),
-          battleScene: els.obsBattleSceneInput.value.trim(),
-          allowSceneCommand: els.obsAllowCmdChk.checked,
-        },
-      }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) {
-      delete els.obsBigGiftSceneInput.dataset.edited;
-      delete els.obsBattleSceneInput.dataset.edited;
-      renderSnapshot(data.snapshot);
-      showToast("OBS otomasyon kuralları kaydedildi.");
+    try {
+      const resp = await fetch(apiUrl("/api/obs"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "rules",
+          rules: {
+            bigGiftScene: els.obsBigGiftSceneInput.value.trim(),
+            battleScene: els.obsBattleSceneInput.value.trim(),
+            allowSceneCommand: els.obsAllowCmdChk.checked,
+          },
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        delete els.obsBigGiftSceneInput.dataset.edited;
+        delete els.obsBattleSceneInput.dataset.edited;
+        renderSnapshot(data.snapshot);
+        showToast("OBS otomasyon kuralları kaydedildi.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 
   els.obsDisconnectBtn?.addEventListener("click", async () => {
     if (!isLiveBackend) return;
-    const resp = await fetch(apiUrl("/api/obs"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "disconnect" }) });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    try {
+      const resp = await fetch(apiUrl("/api/obs"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "disconnect" }) });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
+    }
+  });
+
+  els.obsScenesList?.addEventListener("click", async (e) => {
+    const btn = e.target.closest(".obs-scene-btn");
+    if (!btn || !isLiveBackend) return;
+    const sceneName = btn.getAttribute("data-scene");
+    if (!sceneName) return;
+    try {
+      const resp = await fetch(apiUrl("/api/obs"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "switchscene", sceneName }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast(`OBS Sahnesi: ${sceneName}`);
+      }
+    } catch {
+      showToast("OBS sahnesi değiştirilemedi.");
+    }
   });
 
   document.querySelectorAll(".ov-opt").forEach((c) => c.addEventListener("change", updateOverlayBuilderUrl));
   els.ovTtsOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovSoundOpt?.addEventListener("change", updateOverlayBuilderUrl);
   els.ovThemeOpt?.addEventListener("change", updateOverlayBuilderUrl);
+  els.ovScaleOpt?.addEventListener("input", updateOverlayBuilderUrl);
   els.copyOverlayUrlBtn?.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(els.generatedOverlayUrl.value);

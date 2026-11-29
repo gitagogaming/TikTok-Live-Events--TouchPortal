@@ -1,6 +1,6 @@
 {
   "sdk": 6,
-  "version": 108,
+  "version": 109,
   "name": "TikTokLive Plugin",
   "id": "gitago.TikTokLive",
   "configuration": {

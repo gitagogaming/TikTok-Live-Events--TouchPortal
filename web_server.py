@@ -13,6 +13,7 @@ import mimetypes
 import os
 import queue
 import random
+import sys
 import threading
 import time
 import types
@@ -28,7 +29,23 @@ from TPPEntry import PLUGIN_ID
 from scripts.generate_web_data import build_catalog
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-DOCS_DIR = os.path.join(ROOT_DIR, "docs")
+
+
+def _resolve_docs_dir() -> str:
+    candidates = [
+        os.path.join(os.getcwd(), "docs"),
+        os.path.join(ROOT_DIR, "docs"),
+    ]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, "docs"))
+    for candidate in candidates:
+        if os.path.isdir(candidate):
+            return candidate
+    return os.path.join(ROOT_DIR, "docs")
+
+
+DOCS_DIR = _resolve_docs_dir()
 
 
 class DashboardStore:
@@ -275,6 +292,10 @@ def run_demo_burst(client: plugin_main.TikTok_Client) -> None:
             "!sahne oyun sahnesine gecelim",
             "Hediyeler geliyor 🚀",
         ]
+        if getattr(client, "poll_active", False):
+            sample_comments.extend(["!1", "!2", "!1"])
+        if getattr(client, "giveaway_active", False) and getattr(client, "giveaway_keyword", ""):
+            sample_comments.extend([client.giveaway_keyword, client.giveaway_keyword])
         await client.on_join(
             types.SimpleNamespace(
                 user=u,
@@ -327,8 +348,25 @@ def run_demo_burst(client: plugin_main.TikTok_Client) -> None:
     asyncio.run(_emit())
 
 
+def _load_catalog_safe(docs_dir: str) -> Dict[str, Any]:
+    for candidate_entry in (
+        os.path.join(os.getcwd(), "entry.tp"),
+        os.path.join(ROOT_DIR, "entry.tp"),
+    ):
+        if os.path.isfile(candidate_entry):
+            try:
+                return build_catalog(candidate_entry)
+            except Exception:
+                pass
+    catalog_json = os.path.join(docs_dir, "data", "plugin-catalog.json")
+    if os.path.isfile(catalog_json):
+        with open(catalog_json, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"plugin": {}, "settings": [], "categories": [], "stats": {}}
+
+
 def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
-    catalog_cache = build_catalog()
+    catalog_cache = _load_catalog_safe(docs_dir)
 
     class DashboardHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -352,12 +390,16 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
             self.wfile.write(body)
 
         def _read_json_body(self) -> Dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0") or 0)
-            if length <= 0:
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                return {}
+            if length <= 0 or length > 1_048_576:
                 return {}
             raw = self.rfile.read(length)
             try:
-                return json.loads(raw.decode("utf-8"))
+                parsed = json.loads(raw.decode("utf-8"))
+                return parsed if isinstance(parsed, dict) else {}
             except Exception:
                 return {}
 

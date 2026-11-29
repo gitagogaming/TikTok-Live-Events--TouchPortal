@@ -181,7 +181,10 @@ class TikTok_Client:
         self.filtered_count: int = 0
 
         # Direct OBS WebSocket v5 client
-        self.obs = OBSWebSocketClient()
+        self.obs = OBSWebSocketClient(on_status_change=self._on_obs_status)
+
+    def _on_obs_status(self, connected: bool) -> None:
+        _safe_update_state(f"{PLUGIN_ID}.state.obs.Connected", str(bool(connected)))
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
@@ -426,6 +429,19 @@ class TikTok_Client:
         self._comment_times.clear()
         self._like_times.clear()
         self._command_last_used.clear()
+        self.poll_active = False
+        self.poll_question = ""
+        self.poll_options = ["Option 1", "Option 2"]
+        self.poll_votes = [0, 0]
+        self._poll_voters.clear()
+        self._sync_poll_states()
+        self.giveaway_active = False
+        self.giveaway_entries.clear()
+        self.giveaway_winner = ""
+        self.giveaway_winner_id = ""
+        self._sync_giveaway_states()
+        self.filtered_count = 0
+        _safe_update_state(f"{PLUGIN_ID}.state.moderation.FilteredCount", "0")
         self.reset_leaderboard()
         self._update_goal_progress()
         for key in ("viewer_count", "like_count", "follower_count", "ShareURL"):
@@ -936,7 +952,7 @@ class TikTok_Client:
         count = getattr(gift, "count", 1) if gift else 1
 
         if gift_type == 1:
-            if repeat_end != 1:
+            if not repeat_end:
                 g_log.debug(f"{user_id} is streaking {count}x \"{gift_name}\"")
                 return
             g_log.debug(f"{user_id} sent {count}x \"{gift_name}\"")
@@ -1131,7 +1147,6 @@ def handleSettings(settings, on_connect: bool = False) -> None:
     obs_auto = str(parsed.get("OBS Auto Connect", "False")).strip().lower() == "true"
     if obs_auto and obs_url:
         tk.obs.connect(obs_url, obs_pw)
-        _safe_update_state(f"{PLUGIN_ID}.state.obs.Connected", str(tk.obs.connected))
 
     username_changed = new_username != (tk.Username or "")
     tk.Username = new_username
