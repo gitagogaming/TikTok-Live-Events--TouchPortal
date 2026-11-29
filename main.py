@@ -7,7 +7,7 @@ import threading
 import webbrowser
 from argparse import ArgumentParser
 from collections import deque
-from typing import Dict, Optional
+from typing import Callable, Dict, List, Optional
 
 import requests
 import TouchPortalAPI as TP
@@ -85,8 +85,29 @@ def convert_image_to_base64(image_url: str) -> Optional[str]:
         return None
 
 
+STATE_OBSERVERS: List[Callable[[str, str], None]] = []
+
+
+def _notify_observers(state_id: str, value: str) -> None:
+    for cb in list(STATE_OBSERVERS):
+        try:
+            cb(state_id, value)
+        except Exception as e:
+            g_log.debug(f"State observer error: {e}")
+
+
+def _emit_tp_state(state_id: str, value: str) -> None:
+    try:
+        is_conn_fn = getattr(TPClient, "isConnected", None)
+        if not callable(is_conn_fn) or is_conn_fn():
+            TPClient.stateUpdate(state_id, value)
+    except Exception as e:
+        g_log.debug(f"TP stateUpdate skipped for {state_id}: {e}")
+    _notify_observers(state_id, value)
+
+
 def _safe_update_state(state_id: str, value) -> None:
-    TPClient.stateUpdate(state_id, "" if value is None else str(value))
+    _emit_tp_state(state_id, "" if value is None else str(value))
 
 
 class TikTok_Client:
@@ -275,8 +296,8 @@ class TikTok_Client:
 
     def trigger_bool_event(self, state_name: str) -> None:
         state_id = f"{PLUGIN_ID}.state.{state_name}"
-        TPClient.stateUpdate(state_id, "True")
-        TPClient.stateUpdate(state_id, "False")
+        _emit_tp_state(state_id, "True")
+        _emit_tp_state(state_id, "False")
 
     async def update_message_states(self) -> None:
         for index, message in enumerate(self.last_5_messages, start=1):

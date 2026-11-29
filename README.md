@@ -26,11 +26,22 @@ Connect to a TikTok Live Stream & Receive Events and Full Chat Details
 - **Auto Connect:** Set to `True` to automatically connect when TouchPortal starts.
 - **Action — `TikTok | Connect / Disconnect`:** Manually connect or disconnect from the configured TikTok Live chat.
 
+## Web Paneli & GitHub Pages
+- **Canlı Web Paneli:** `python3 web_server.py --port 8080` ile başlatılır; canlı sohbet, Top 5 izleyici, anlık metrikler, SSE event akışı ve TouchPortal state/event kataloğu sunar.
+- **GitHub Pages (`docs/`):** Statik modda tüm TouchPortal event/state kataloğunu, GitHub release indirmelerini ve tarayıcı içi Demo Simülatörünü çalıştırır.
+
+## GitHub Actions Otomasyonu
+- **`.github/workflows/ci.yml`:** Her push ve PR'da Python testlerini, `entry.tp` doğrulamasını ve `docs/data/plugin-catalog.json` güncel kontrolünü çalıştırır.
+- **`.github/workflows/pages.yml`:** Python ile `scripts/generate_web_data.py` çalıştırıp `docs/` arayüzünü GitHub Pages'e yayınlar.
+- **`.github/workflows/build.yml`:** Windows, macOS ve Linux için `.tpp` eklenti paketlerini derler.
+
 ## Development & Testing
 ```bash
 pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
 tppsdk -g TPPEntry.py -o entry.tp
 tppsdk -v entry.tp
+python3 scripts/generate_web_data.py
+python3 web_server.py --port 8080
 python3 build.py
 ```

@@ -1,14 +1,18 @@
 import asyncio
 import json
 import re
+import threading
 import types
 import unittest
+import urllib.request
 import zipfile
 from unittest.mock import MagicMock, patch
 
 import TPPEntry
 import main as plugin_main
 import update_check
+import web_server
+from scripts.generate_web_data import build_catalog
 from TouchPortalAPI import sdk_tools
 
 
@@ -291,6 +295,51 @@ class TestPluginControls(unittest.TestCase):
             new=0,
             autoraise=True,
         )
+
+
+class TestWebDashboardAndCatalog(unittest.TestCase):
+    def test_web_catalog_matches_docs_json(self):
+        catalog = build_catalog()
+        with open("docs/data/plugin-catalog.json", "r", encoding="utf-8") as f:
+            on_disk = json.load(f)
+        self.assertEqual(catalog, on_disk)
+        self.assertGreater(catalog["stats"]["statesCount"], 50)
+        self.assertGreater(catalog["stats"]["eventsCount"], 10)
+
+    def test_web_server_endpoints_and_demo(self):
+        client = plugin_main.TikTok_Client()
+        server, store = web_server.start_web_server(host="127.0.0.1", port=0, client=client)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as resp:
+                health = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(health["ok"])
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+                html = resp.read().decode("utf-8")
+            self.assertIn("TikTok Live Events", html)
+
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/demo",
+                data=b"{}",
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                demo_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(demo_res["ok"])
+            snap = demo_res["snapshot"]
+            self.assertEqual(snap["status"], "Demo Mode")
+            self.assertGreaterEqual(len(snap["messages"]), 1)
+            self.assertGreaterEqual(len(snap["topViewers"]), 1)
+            self.assertGreaterEqual(len(snap["events"]), 1)
+        finally:
+            if store.on_state_update in plugin_main.STATE_OBSERVERS:
+                plugin_main.STATE_OBSERVERS.remove(store.on_state_update)
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":
