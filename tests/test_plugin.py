@@ -1,9 +1,12 @@
 import asyncio
 import json
+import os
 import re
+import tempfile
 import threading
 import types
 import unittest
+import urllib.error
 import urllib.request
 import zipfile
 from unittest.mock import MagicMock, patch
@@ -878,6 +881,123 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
                 tpz_data = z.read("data.json").decode("utf-8")
             refs = sorted(set(re.findall(r"gitago\.TikTokLive\.[a-zA-Z0-9_.]+", tpz_data)))
             self.assertEqual([r for r in refs if r not in entry_ids], [])
+
+    def test_v140_slow_mode_welcome_webhook_auth_and_backup(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "v140.db")
+            client = plugin_main.TikTok_Client(db_path=db_path)
+
+            # 1. Slow mode
+            client.set_slow_mode(30)
+            u1 = types.SimpleNamespace(user_id=701, nickname="SlowUser1", follow_info=types.SimpleNamespace(follower_count=10), follower_role=1)
+            u2 = types.SimpleNamespace(user_id=702, nickname="SlowUser2", follow_info=types.SimpleNamespace(follower_count=20), follower_role=2)
+            asyncio.run(client.on_comment(types.SimpleNamespace(user=u1, comment="birinci")))
+            asyncio.run(client.on_comment(types.SimpleNamespace(user=u1, comment="ikinci hizli")))
+            asyncio.run(client.on_comment(types.SimpleNamespace(user=u2, comment="farkli kullanici")))
+            self.assertEqual(client.total_messages, 2)
+            self.assertEqual(client.filtered_count, 1)
+
+            # 2. Welcome trigger on Follower
+            client.set_automation_config({"welcomeEnabled": True, "welcomeTemplate": "Hoş geldin {user}!"})
+            with patch.object(client, "trigger_bool_event") as mock_trig:
+                asyncio.run(client.on_follow(types.SimpleNamespace(user=u2, total_followers=501)))
+            mock_trig.assert_any_call("welcomeTriggered")
+            self.assertEqual(client.last_custom_alert.get("kind"), "welcome")
+            self.assertIn("SlowUser2", client.last_custom_alert.get("text", ""))
+
+            # 3. Discord webhook (mocked requests.post)
+            client.set_automation_config({"discordWebhookUrl": "https://discord.com/api/webhooks/123/abc"})
+            with patch("main.requests.post", return_value=types.SimpleNamespace(status_code=204)) as mock_post:
+                ok = client.send_discord_webhook("Test msg", title="Test", blocking=True)
+            self.assertTrue(ok)
+            self.assertEqual(client.webhook_status, "OK")
+            mock_post.assert_called_once()
+
+            # 4. TP onAction handlers for v140
+            orig_tk = plugin_main.tk
+            plugin_main.tk = client
+            try:
+                plugin_main.onAction({
+                    "actionId": f"{plugin_main.PLUGIN_ID}.act.SetSlowMode",
+                    "data": [{"value": "12"}],
+                })
+                self.assertEqual(client.slow_mode_sec, 12)
+                with patch("main.requests.post", return_value=types.SimpleNamespace(status_code=200)):
+                    plugin_main.onAction({
+                        "actionId": f"{plugin_main.PLUGIN_ID}.act.SendDiscordWebhook",
+                        "data": [{"value": "TP duyurusu"}],
+                    })
+            finally:
+                plugin_main.tk = orig_tk
+
+            # 5. Auth-protected web server + Backup & Restore
+            client.save_gift_rule({"id": "r_rose", "giftName": "Rose", "minDiamonds": 1, "ttsTemplate": "Thanks {user}", "soundPreset": "coin"})
+            client.save_custom_command("dc", "discord.gg/test", 5, True)
+            server, store = web_server.start_web_server(host="127.0.0.1", port=0, client=client, auth_token="secret140")
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as resp:
+                    health = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(health["authRequired"])
+
+                # Unauthenticated POST must return 401
+                unauth_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/automation",
+                    data=json.dumps({"action": "save", "slowModeSec": 5}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(unauth_req, timeout=5)
+                self.assertEqual(ctx.exception.code, 401)
+
+                # /api/auth succeeds with valid token
+                auth_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/auth",
+                    data=json.dumps({"token": "secret140"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(auth_req, timeout=5) as resp:
+                    self.assertTrue(json.loads(resp.read().decode("utf-8"))["ok"])
+
+                # Download backup JSON with X-API-Token
+                bak_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/backup.json",
+                    headers={"X-API-Token": "secret140"},
+                )
+                with urllib.request.urlopen(bak_req, timeout=5) as resp:
+                    backup = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(backup["schemaVersion"], 140)
+                self.assertEqual(len(backup["giftRules"]), 1)
+
+                # Restore into a fresh DB via /api/restore
+                client.db.delete_gift_rule(backup["giftRules"][0]["id"])
+                self.assertEqual(len(client.get_gift_rules()), 0)
+                res_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/restore",
+                    data=json.dumps({"backup": backup}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-API-Token": "secret140"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(res_req, timeout=5) as resp:
+                    res_data = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(res_data["ok"])
+                self.assertEqual(len(client.get_gift_rules()), 1)
+            finally:
+                if store.on_state_update in plugin_main.STATE_OBSERVERS:
+                    plugin_main.STATE_OBSERVERS.remove(store.on_state_update)
+                server.shutdown()
+                server.server_close()
+
+            # 6. Verify entry.tp v140 version & Automation & Webhooks category
+            with open("entry.tp", "r", encoding="utf-8") as f:
+                entry = json.load(f)
+            self.assertEqual(entry["version"], 140)
+            cat_names = {c["name"] for c in entry["categories"]}
+            self.assertIn("TikTokLive Automation & Webhooks", cat_names)
 
 
 if __name__ == "__main__":

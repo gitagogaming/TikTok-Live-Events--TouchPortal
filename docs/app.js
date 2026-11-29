@@ -1,10 +1,23 @@
 (() => {
   const STORAGE_KEY = "tiktoklive_backend_url";
+  const TOKEN_KEY = "tiktoklive_api_token";
   let isLiveBackend = false;
   let apiBase = ".";
   let catalogData = null;
   let eventSource = null;
   let statusRefreshTimer = null;
+  let apiToken = localStorage.getItem(TOKEN_KEY) || "";
+
+  const origFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const urlStr = typeof input === "string" ? input : input?.url || "";
+    if (apiToken && urlStr.includes("/api/")) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has("X-API-Token")) headers.set("X-API-Token", apiToken);
+      return origFetch(input, { ...init, headers });
+    }
+    return origFetch(input, init);
+  };
 
   const localDemoState = {
     status: "Demo Mode",
@@ -38,6 +51,7 @@
     analytics: { peakViewers: 0, totalMessages: 0, series: [], history: [] },
     wheel: { seq: 0, items: ["2x Puan", "Şarkı İsteği", "Selam & Shoutout", "Mini Hediye", "Tekrar Çevir", "100 Puan"], winnerIndex: 0, winnerLabel: "", triggeredBy: "" },
     rewards: { items: [], redemptions: [] },
+    automation: { slowModeSec: 0, welcomeEnabled: false, welcomeTemplate: "Hoş geldin {user}!", discordConfigured: false, discordNotifyLive: true, discordNotifyBigGift: true, discordNotifySummary: true, webhookStatus: "Not Configured" },
     messages: [],
     topViewers: [],
     events: [],
@@ -142,6 +156,23 @@
       rewardsPanelTitle: "Sadakat Mağazası (!odul <isim>)",
       rewardSaveBtn: "Ödül Ekle / Kaydet",
       redemptionsTitle: "Gelen Ödül Talepleri",
+      authRequiredTitle: "API Token Gerekli:",
+      authRequiredText: "Bu sunucu erişim anahtarıyla korunuyor. Değişiklik yapabilmek için token girin.",
+      authSaveBtn: "Kilidi Aç",
+      ovVolume: "Ses:",
+      ovTtsRate: "TTS Hızı:",
+      togglePreviewBtn: "Panelde Önizle",
+      automationTitle: "Yavaş Mod, Hoş Geldin & Discord Webhook",
+      welcomeEnableLbl: "Yeni takipçide hoş geldin uyarısı",
+      dcNotifyLive: "Yayın Açılışı",
+      dcNotifyGift: "Büyük Hediye",
+      dcNotifySummary: "Yayın Özeti",
+      saveAutomationBtn: "Otomasyonu Kaydet",
+      testWebhookBtn: "Webhook Test Et",
+      backupTitle: "Ayarları Yedekle & Geri Yükle (JSON)",
+      backupDesc: "Tüm hediye kurallarını, özel komutları, timer'ları, ödülleri, puanları ve hedefleri tek JSON dosyası olarak yedekleyin veya geri yükleyin.",
+      downloadBackupBtn: "Yedek İndir (.json)",
+      restoreBackupBtn: "Yedeği Yükle",
     },
     en: {
       subtitleText: "TouchPortal Plugin & Live Web Control Panel",
@@ -241,6 +272,23 @@
       rewardsPanelTitle: "Loyalty Rewards Shop (!redeem <name>)",
       rewardSaveBtn: "Add / Save Reward",
       redemptionsTitle: "Incoming Reward Redemptions",
+      authRequiredTitle: "API Token Required:",
+      authRequiredText: "This server is protected by an access token. Enter the token to make changes.",
+      authSaveBtn: "Unlock",
+      ovVolume: "Volume:",
+      ovTtsRate: "TTS Rate:",
+      togglePreviewBtn: "Preview Inline",
+      automationTitle: "Slow Mode, Welcome & Discord Webhook",
+      welcomeEnableLbl: "Welcome alert on new follower",
+      dcNotifyLive: "Stream Start",
+      dcNotifyGift: "Big Gift",
+      dcNotifySummary: "Stream Summary",
+      saveAutomationBtn: "Save Automation",
+      testWebhookBtn: "Test Webhook",
+      backupTitle: "Backup & Restore Settings (JSON)",
+      backupDesc: "Export or restore all gift rules, custom commands, timers, rewards, loyalty points, and goals as a single JSON file.",
+      downloadBackupBtn: "Download Backup (.json)",
+      restoreBackupBtn: "Restore Backup",
     },
   };
   let currentLang = localStorage.getItem("tiktoklive_lang") || "tr";
@@ -345,10 +393,33 @@
     ovAccentOpt: document.getElementById("ovAccentOpt"),
     ovScaleOpt: document.getElementById("ovScaleOpt"),
     ovScaleVal: document.getElementById("ovScaleVal"),
+    ovVolOpt: document.getElementById("ovVolOpt"),
+    ovVolVal: document.getElementById("ovVolVal"),
+    ovTtsRateOpt: document.getElementById("ovTtsRateOpt"),
+    ovTtsRateVal: document.getElementById("ovTtsRateVal"),
     generatedOverlayUrl: document.getElementById("generatedOverlayUrl"),
     testFxBtn: document.getElementById("testFxBtn"),
+    toggleOverlayPreviewBtn: document.getElementById("toggleOverlayPreviewBtn"),
+    overlayPreviewBox: document.getElementById("overlayPreviewBox"),
+    overlayPreviewFrame: document.getElementById("overlayPreviewFrame"),
     copyOverlayUrlBtn: document.getElementById("copyOverlayUrlBtn"),
     openGeneratedOverlayBtn: document.getElementById("openGeneratedOverlayBtn"),
+    authBanner: document.getElementById("authBanner"),
+    authForm: document.getElementById("authForm"),
+    apiTokenInput: document.getElementById("apiTokenInput"),
+    automationForm: document.getElementById("automationForm"),
+    slowModeInput: document.getElementById("slowModeInput"),
+    welcomeTplInput: document.getElementById("welcomeTplInput"),
+    welcomeEnabledChk: document.getElementById("welcomeEnabledChk"),
+    discordWebhookInput: document.getElementById("discordWebhookInput"),
+    dcLiveChk: document.getElementById("dcLiveChk"),
+    dcGiftChk: document.getElementById("dcGiftChk"),
+    dcSummaryChk: document.getElementById("dcSummaryChk"),
+    webhookStatusBadge: document.getElementById("webhookStatusBadge"),
+    testWebhookBtn: document.getElementById("testWebhookBtn"),
+    downloadBackupBtn: document.getElementById("downloadBackupBtn"),
+    restoreFileInput: document.getElementById("restoreFileInput"),
+    restoreBackupBtn: document.getElementById("restoreBackupBtn"),
     customCmdForm: document.getElementById("customCmdForm"),
     cmdNameInput: document.getElementById("cmdNameInput"),
     cmdCooldownInput: document.getElementById("cmdCooldownInput"),
@@ -690,6 +761,12 @@
     const scaleVal = Number(els.ovScaleOpt?.value || 1);
     if (els.ovScaleVal) els.ovScaleVal.textContent = `${scaleVal.toFixed(1)}x`;
     if (scaleVal !== 1) params.set("scale", scaleVal.toFixed(1));
+    const volVal = Number(els.ovVolOpt?.value ?? 0.7);
+    if (els.ovVolVal) els.ovVolVal.textContent = `${Math.round(volVal * 100)}%`;
+    if (Math.abs(volVal - 0.7) > 0.01) params.set("volume", volVal.toFixed(1));
+    const rateVal = Number(els.ovTtsRateOpt?.value ?? 1.0);
+    if (els.ovTtsRateVal) els.ovTtsRateVal.textContent = `${rateVal.toFixed(1)}x`;
+    if (Math.abs(rateVal - 1.0) > 0.01) params.set("ttsrate", rateVal.toFixed(1));
     if (currentLang === "en") params.set("lang", "en");
     if (isLiveBackend && apiBase !== ".") params.set("backend", apiBase);
     const qs = params.toString();
@@ -697,6 +774,9 @@
     const absUrl = new URL(built, window.location.href).href;
     els.generatedOverlayUrl.value = absUrl;
     els.openGeneratedOverlayBtn.href = built;
+    if (els.overlayPreviewBox && !els.overlayPreviewBox.classList.contains("hidden") && els.overlayPreviewFrame) {
+      els.overlayPreviewFrame.src = built;
+    }
   }
 
   function renderPinned(pinned) {
@@ -984,6 +1064,23 @@
         : `<li class="empty-state">${isEn ? "No pending redemptions." : "Bekleyen talep yok."}</li>`;
   }
 
+  function renderAutomation(auto) {
+    if (!auto) return;
+    if (els.webhookStatusBadge) {
+      els.webhookStatusBadge.textContent = auto.webhookStatus || (auto.discordConfigured ? "Ready" : "Not Configured");
+    }
+    if (els.slowModeInput && document.activeElement !== els.slowModeInput && !els.slowModeInput.dataset.edited) {
+      els.slowModeInput.value = auto.slowModeSec ?? 0;
+    }
+    if (els.welcomeEnabledChk) els.welcomeEnabledChk.checked = Boolean(auto.welcomeEnabled);
+    if (els.welcomeTplInput && document.activeElement !== els.welcomeTplInput && !els.welcomeTplInput.dataset.edited) {
+      els.welcomeTplInput.value = auto.welcomeTemplate || "Hoş geldin {user}!";
+    }
+    if (els.dcLiveChk) els.dcLiveChk.checked = auto.discordNotifyLive !== false;
+    if (els.dcGiftChk) els.dcGiftChk.checked = auto.discordNotifyBigGift !== false;
+    if (els.dcSummaryChk) els.dcSummaryChk.checked = auto.discordNotifySummary !== false;
+  }
+
   function renderSnapshot(snap) {
     latestSnapshot = snap;
     updateStatusBadge(snap.status);
@@ -1008,6 +1105,7 @@
     renderAnalytics(snap.analytics);
     renderWheel(snap.wheel);
     renderRewards(snap.rewards);
+    renderAutomation(snap.automation);
     if (snap.giftAlert && snap.giftAlert.seq && snap.giftAlert.seq !== lastGiftAlertSeq) {
       lastGiftAlertSeq = snap.giftAlert.seq;
       if (els.soundEnabledChk?.checked) {
@@ -1328,6 +1426,9 @@
         if (data.ok) {
           apiBase = clean;
           isLiveBackend = true;
+          if (els.authBanner) {
+            els.authBanner.classList.toggle("hidden", !data.authRequired);
+          }
           els.modeBadge.textContent = clean === "." ? "Canlı Python Sunucusu" : "Uzak Python Sunucusu";
           els.modeBadge.className = "pill pill-live";
           if (clean === ".") {
@@ -2415,6 +2516,155 @@
     a.href = URL.createObjectURL(blob);
     a.download = "tiktok-sessions-history.csv";
     a.click();
+  });
+
+  els.ovVolOpt?.addEventListener("input", updateOverlayBuilderUrl);
+  els.ovTtsRateOpt?.addEventListener("input", updateOverlayBuilderUrl);
+  els.toggleOverlayPreviewBtn?.addEventListener("click", () => {
+    if (!els.overlayPreviewBox || !els.overlayPreviewFrame) return;
+    const willShow = els.overlayPreviewBox.classList.contains("hidden");
+    els.overlayPreviewBox.classList.toggle("hidden", !willShow);
+    if (willShow) {
+      els.overlayPreviewFrame.src = els.openGeneratedOverlayBtn?.href || "./overlay.html";
+    } else {
+      els.overlayPreviewFrame.src = "about:blank";
+    }
+  });
+
+  els.authForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const tok = (els.apiTokenInput?.value || "").trim();
+    if (!tok) return;
+    apiToken = tok;
+    localStorage.setItem(TOKEN_KEY, tok);
+    try {
+      const resp = await fetch(apiUrl("/api/auth"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: tok }),
+      });
+      if (resp.ok) {
+        els.authBanner?.classList.add("hidden");
+        showToast("API Token doğrulandı!");
+      } else {
+        showToast("Geçersiz API Token!");
+      }
+    } catch {
+      showToast("Token doğrulanamadı.");
+    }
+  });
+
+  els.slowModeInput?.addEventListener("input", () => { els.slowModeInput.dataset.edited = "1"; });
+  els.welcomeTplInput?.addEventListener("input", () => { els.welcomeTplInput.dataset.edited = "1"; });
+
+  els.automationForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      action: "save",
+      slowModeSec: Math.max(0, Number(els.slowModeInput?.value || 0)),
+      welcomeEnabled: Boolean(els.welcomeEnabledChk?.checked),
+      welcomeTemplate: (els.welcomeTplInput?.value || "").trim() || "Hoş geldin {user}!",
+      discordWebhookUrl: (els.discordWebhookInput?.value || "").trim(),
+      discordNotifyLive: Boolean(els.dcLiveChk?.checked),
+      discordNotifyBigGift: Boolean(els.dcGiftChk?.checked),
+      discordNotifySummary: Boolean(els.dcSummaryChk?.checked),
+    };
+    if (els.slowModeInput) delete els.slowModeInput.dataset.edited;
+    if (els.welcomeTplInput) delete els.welcomeTplInput.dataset.edited;
+    if (!isLiveBackend) {
+      localDemoState.automation = { ...localDemoState.automation, ...payload, discordConfigured: Boolean(payload.discordWebhookUrl) };
+      renderSnapshot(localDemoState);
+      showToast("Demo otomasyon ayarları güncellendi.");
+      return;
+    }
+    const resp = await fetch(apiUrl("/api/automation"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data.snapshot) {
+      renderSnapshot(data.snapshot);
+      showToast("Otomasyon ve Webhook ayarları kaydedildi!");
+    } else {
+      showToast(data.error || "Kaydedilemedi.");
+    }
+  });
+
+  els.testWebhookBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      showToast("Demo: Discord Webhook testi sadece canlı sunucuda gönderilir.");
+      return;
+    }
+    const resp = await fetch(apiUrl("/api/automation"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "test_webhook",
+        discordWebhookUrl: (els.discordWebhookInput?.value || "").trim(),
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data.snapshot) {
+      renderSnapshot(data.snapshot);
+      showToast("Discord Webhook test mesajı gönderildi!");
+    } else {
+      showToast(data.error || "Webhook test başarısız.");
+    }
+  });
+
+  els.downloadBackupBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      const blob = new Blob([JSON.stringify(localDemoState, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "tiktok-live-backup.json";
+      a.click();
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/backup.json"));
+      if (!resp.ok) {
+        showToast("Yedek indirilemedi (yetki kontrol edin).");
+        return;
+      }
+      const blob = await resp.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "tiktok-live-backup.json";
+      a.click();
+    } catch {
+      showToast("Yedek indirilemedi.");
+    }
+  });
+
+  els.restoreBackupBtn?.addEventListener("click", async () => {
+    const file = els.restoreFileInput?.files?.[0];
+    if (!file) {
+      showToast("Önce bir .json yedek dosyası seçin.");
+      return;
+    }
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!isLiveBackend) {
+        showToast("Demo: Yedek JSON doğrulandı.");
+        return;
+      }
+      const resp = await fetch(apiUrl("/api/restore"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ backup: parsed }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Yedek başarıyla geri yüklendi!");
+      } else {
+        showToast(data.error || "Yedek yüklenemedi.");
+      }
+    } catch {
+      showToast("Geçersiz JSON yedek dosyası.");
+    }
   });
 
   (async () => {

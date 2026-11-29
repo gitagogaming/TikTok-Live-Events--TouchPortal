@@ -600,3 +600,53 @@ class StreamDatabase:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM reward_redemptions")
             conn.commit()
+
+    # --- Backup & Restore --- #
+    def export_backup(self) -> Dict[str, Any]:
+        return {
+            "schemaVersion": 140,
+            "exportedAt": time.time(),
+            "giftRules": self.list_gift_rules(),
+            "customCommands": self.list_custom_commands(),
+            "timers": self.list_timers(),
+            "rewards": self.list_rewards(),
+            "loyaltyPoints": self.get_top_loyalty(500),
+            "sessions": self.list_sessions(100),
+        }
+
+    def import_backup(self, data: Dict[str, Any], include_points: bool = True) -> Dict[str, int]:
+        counts = {"giftRules": 0, "customCommands": 0, "timers": 0, "rewards": 0, "loyaltyPoints": 0}
+        for rule in data.get("giftRules") or []:
+            if isinstance(rule, dict):
+                self.save_gift_rule(rule)
+                counts["giftRules"] += 1
+        for cmd in data.get("customCommands") or []:
+            if isinstance(cmd, dict) and cmd.get("command") and cmd.get("response"):
+                self.save_custom_command(
+                    cmd["command"],
+                    cmd["response"],
+                    int(cmd.get("cooldown") or 5),
+                    bool(cmd.get("showOverlay", True)),
+                )
+                counts["customCommands"] += 1
+        for timer in data.get("timers") or []:
+            if isinstance(timer, dict) and timer.get("message"):
+                self.save_timer(timer)
+                counts["timers"] += 1
+        for rew in data.get("rewards") or []:
+            if isinstance(rew, dict) and rew.get("title"):
+                self.save_reward(rew)
+                counts["rewards"] += 1
+        if include_points:
+            for row in data.get("loyaltyPoints") or []:
+                if isinstance(row, dict) and row.get("user_key"):
+                    self.add_points(
+                        row["user_key"],
+                        row.get("nickname") or row["user_key"],
+                        int(row.get("points") or 0),
+                        int(row.get("messages_count") or 0),
+                        int(row.get("likes_count") or 0),
+                        int(row.get("diamonds_count") or 0),
+                    )
+                    counts["loyaltyPoints"] += 1
+        return counts
