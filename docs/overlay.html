@@ -21,6 +21,16 @@
         <strong id="ovGoalText">0 / 1000 (%0)</strong>
       </div>
       <div class="goal-track"><div id="ovGoalFill" class="goal-fill" style="width: 0%"></div></div>
+      <div id="multiGoalExtra" class="hidden" style="margin-top: 6px; display: flex; flex-direction: column; gap: 6px;">
+        <div>
+          <div class="goal-row-head"><span>👤 Takipçi</span><strong id="ovGoalFolText">0 / 5000 (%0)</strong></div>
+          <div class="goal-track"><div id="ovGoalFolFill" class="goal-fill" style="width: 0%"></div></div>
+        </div>
+        <div>
+          <div class="goal-row-head"><span>❤️ Beğeni</span><strong id="ovGoalLikeText">0 / 10000 (%0)</strong></div>
+          <div class="goal-track"><div id="ovGoalLikeFill" class="goal-fill poll-pink" style="width: 0%"></div></div>
+        </div>
+      </div>
     </div>
 
     <div id="pollCard" class="goal-card hidden">
@@ -61,6 +71,15 @@
 
     <div id="chatOverlay" class="chat-box"></div>
   </div>
+
+  <div id="wheelModal" class="wheel-modal hidden" aria-live="polite">
+    <div class="wheel-box">
+      <div class="wheel-pointer">▼</div>
+      <canvas id="wheelCanvas" width="300" height="300"></canvas>
+      <div id="wheelResultBadge" class="wheel-result">Çark dönüyor...</div>
+    </div>
+  </div>
+
   <script src="./overlay.js"></script>
 </body>
 </html>

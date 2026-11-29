@@ -94,6 +94,33 @@ class StreamDatabase:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS loyalty_rewards (
+                    reward_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    cost INTEGER NOT NULL DEFAULT 100,
+                    cmd_alias TEXT NOT NULL DEFAULT '',
+                    tts_text TEXT NOT NULL DEFAULT '',
+                    obs_scene TEXT NOT NULL DEFAULT '',
+                    enabled INTEGER NOT NULL DEFAULT 1
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS reward_redemptions (
+                    redemption_id TEXT PRIMARY KEY,
+                    user_key TEXT NOT NULL,
+                    nickname TEXT NOT NULL,
+                    reward_id TEXT NOT NULL,
+                    reward_title TEXT NOT NULL,
+                    cost INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at REAL NOT NULL
+                )
+                """
+            )
             conn.commit()
 
     def add_points(
@@ -168,6 +195,32 @@ class StreamDatabase:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM loyalty_points")
             conn.commit()
+
+    def spend_points(self, identifier: str, cost: int) -> Optional[Dict[str, Any]]:
+        """Atomically deduct `cost` points if the user has enough balance."""
+        clean = str(identifier or "").strip()
+        need = max(0, int(cost or 0))
+        if not clean:
+            return None
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT user_key, nickname, points
+                FROM loyalty_points
+                WHERE user_key = ? OR LOWER(nickname) = LOWER(?)
+                LIMIT 1
+                """,
+                (clean, clean),
+            ).fetchone()
+            if not row or int(row["points"]) < need:
+                return None
+            new_balance = int(row["points"]) - need
+            conn.execute(
+                "UPDATE loyalty_points SET points = ?, updated_at = ? WHERE user_key = ?",
+                (new_balance, time.time(), row["user_key"]),
+            )
+            conn.commit()
+            return {"user_key": row["user_key"], "nickname": row["nickname"], "points": new_balance}
 
     def list_gift_rules(self) -> List[Dict[str, Any]]:
         with self._lock, self._connect() as conn:
@@ -418,4 +471,132 @@ class StreamDatabase:
     def clear_sessions(self) -> None:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM session_history")
+            conn.commit()
+
+    # --- Loyalty Rewards Shop & Redemptions --- #
+    def list_rewards(self) -> List[Dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT reward_id, title, cost, cmd_alias, tts_text, obs_scene, enabled
+                FROM loyalty_rewards
+                ORDER BY cost ASC, title ASC
+                """
+            ).fetchall()
+            return [
+                {
+                    "id": r["reward_id"],
+                    "title": r["title"],
+                    "cost": r["cost"],
+                    "alias": r["cmd_alias"],
+                    "ttsText": r["tts_text"],
+                    "obsScene": r["obs_scene"],
+                    "enabled": bool(r["enabled"]),
+                }
+                for r in rows
+            ]
+
+    def save_reward(self, reward: Dict[str, Any]) -> Dict[str, Any]:
+        rid = str(reward.get("id") or f"rew_{int(time.time() * 1000)}").strip()
+        title = str(reward.get("title") or "").strip()
+        cost = max(1, int(reward.get("cost") or 100))
+        alias = str(reward.get("alias") or "").strip().lstrip("!").lower()
+        tts = str(reward.get("ttsText") or "").strip()
+        obs_scene = str(reward.get("obsScene") or "").strip()
+        enabled = bool(reward.get("enabled", True))
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO loyalty_rewards (reward_id, title, cost, cmd_alias, tts_text, obs_scene, enabled)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(reward_id) DO UPDATE SET
+                    title = excluded.title,
+                    cost = excluded.cost,
+                    cmd_alias = excluded.cmd_alias,
+                    tts_text = excluded.tts_text,
+                    obs_scene = excluded.obs_scene,
+                    enabled = excluded.enabled
+                """,
+                (rid, title, cost, alias, tts, obs_scene, 1 if enabled else 0),
+            )
+            conn.commit()
+        return {
+            "id": rid,
+            "title": title,
+            "cost": cost,
+            "alias": alias,
+            "ttsText": tts,
+            "obsScene": obs_scene,
+            "enabled": enabled,
+        }
+
+    def delete_reward(self, reward_id: str) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM loyalty_rewards WHERE reward_id = ?", (str(reward_id),))
+            conn.commit()
+
+    def create_redemption(self, user_key: str, nickname: str, reward: Dict[str, Any]) -> Dict[str, Any]:
+        red_id = f"red_{int(time.time() * 1000)}_{len(user_key)}"
+        now = time.time()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO reward_redemptions (
+                    redemption_id, user_key, nickname, reward_id, reward_title, cost, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+                """,
+                (red_id, str(user_key), str(nickname), str(reward["id"]), str(reward["title"]), int(reward["cost"]), now),
+            )
+            conn.commit()
+        return {
+            "id": red_id,
+            "userKey": str(user_key),
+            "nickname": str(nickname),
+            "rewardId": str(reward["id"]),
+            "rewardTitle": str(reward["title"]),
+            "cost": int(reward["cost"]),
+            "status": "pending",
+            "createdAt": now,
+        }
+
+    def list_redemptions(self, limit: int = 30) -> List[Dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT redemption_id, user_key, nickname, reward_id, reward_title, cost, status, created_at
+                FROM reward_redemptions
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (max(1, int(limit)),),
+            ).fetchall()
+            return [
+                {
+                    "id": r["redemption_id"],
+                    "userKey": r["user_key"],
+                    "nickname": r["nickname"],
+                    "rewardId": r["reward_id"],
+                    "rewardTitle": r["reward_title"],
+                    "cost": r["cost"],
+                    "status": r["status"],
+                    "createdAt": r["created_at"],
+                }
+                for r in rows
+            ]
+
+    def update_redemption_status(self, redemption_id: str, status: str) -> bool:
+        clean_status = str(status or "done").strip().lower()
+        if clean_status not in ("pending", "done", "cancelled"):
+            clean_status = "done"
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE reward_redemptions SET status = ? WHERE redemption_id = ?",
+                (clean_status, str(redemption_id)),
+            )
+            conn.commit()
+            return cur.rowcount > 0
+
+    def clear_redemptions(self) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM reward_redemptions")
             conn.commit()

@@ -2,7 +2,7 @@
   "plugin": {
     "id": "gitago.TikTokLive",
     "name": "TikTokLive Plugin",
-    "version": 120,
+    "version": 130,
     "sdk": 6,
     "configuration": {
       "colorDark": "#23272a",
@@ -2158,12 +2158,105 @@
         }
       ],
       "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.wheelRewards",
+      "name": "TikTokLive Wheel & Rewards Shop",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.SpinWheel",
+          "name": "TikTok | Spin Wheel of Fortune",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Spin the Wheel of Fortune on the Web Dashboard & OBS Overlay",
+          "format": "Spin Wheel of Fortune",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.ProcessNextReward",
+          "name": "TikTok | Complete Next Reward Redemption",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Mark the oldest pending loyalty reward redemption as completed",
+          "format": "Mark next pending reward as done",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.wheel.LastResult",
+          "type": "text",
+          "desc": "TikTok | Wheel: Last Result",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.wheel.LastTriggeredBy",
+          "type": "text",
+          "desc": "TikTok | Wheel: Triggered By",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.wheelSpun",
+          "type": "text",
+          "desc": "TikTok | Wheel Spun Trigger",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.reward.LastUser",
+          "type": "text",
+          "desc": "TikTok | Reward Shop: Last Viewer",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.reward.LastTitle",
+          "type": "text",
+          "desc": "TikTok | Reward Shop: Last Reward Title",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.reward.LastCost",
+          "type": "text",
+          "desc": "TikTok | Reward Shop: Last Reward Cost",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.rewardRedeemed",
+          "type": "text",
+          "desc": "TikTok | Reward Redeemed Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.wheelSpun",
+          "name": "TikTok | Wheel of Fortune Spun",
+          "format": "When the wheel of fortune spins $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.wheelSpun"
+        },
+        {
+          "id": "gitago.TikTokLive.event.rewardRedeemed",
+          "name": "TikTok | Loyalty Reward Redeemed",
+          "format": "When a viewer redeems a loyalty reward $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.rewardRedeemed"
+        }
+      ],
+      "connectors": []
     }
   ],
   "stats": {
-    "categoriesCount": 32,
-    "actionsCount": 18,
-    "statesCount": 199,
-    "eventsCount": 25
+    "categoriesCount": 33,
+    "actionsCount": 20,
+    "statesCount": 206,
+    "eventsCount": 27
   }
 }

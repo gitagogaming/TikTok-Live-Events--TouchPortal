@@ -782,6 +782,103 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_v130_wheel_rewards_sessions_csv_and_tpz2(self):
+        import tempfile
+        import os
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            client = plugin_main.TikTok_Client(db_path=os.path.join(tmpdir, "v130.db"))
+            client.Username = "ShopStreamer"
+            client.add_loyalty_points("9001", 300)
+            # Ensure nickname lookup works too
+            client.db.add_points("9001", "CanerVIP", 0)
+            client.save_reward({
+                "id": "rew_song",
+                "title": "Sarki Sec",
+                "cost": 120,
+                "alias": "sarki",
+                "obsScene": "MusicScene",
+            })
+
+            u = types.SimpleNamespace(
+                nickname="CanerVIP",
+                user_id=9001,
+                info=types.SimpleNamespace(followers=50, follow_role=1),
+                avatar=types.SimpleNamespace(urls=[]),
+            )
+
+            client.obs.connected = True
+            with patch.object(client.obs, "switch_scene") as mock_scene, patch.object(
+                client, "trigger_bool_event"
+            ) as mock_trig:
+                asyncio.run(client.on_comment(types.SimpleNamespace(user=u, comment="!odul sarki")))
+                asyncio.run(client.on_comment(types.SimpleNamespace(user=u, comment="!cark")))
+            client.obs.connected = False
+
+            mock_scene.assert_called_once_with("MusicScene")
+            mock_trig.assert_any_call("rewardRedeemed")
+            mock_trig.assert_any_call("wheelSpun")
+
+            # Points deducted (300 + 2 comments*2 - 120 = 184)
+            pts_row = client.db.get_user_points("9001")
+            self.assertEqual(pts_row["points"], 184)
+
+            rewards_state = client.get_rewards_state()
+            self.assertEqual(len(rewards_state["redemptions"]), 1)
+            self.assertEqual(rewards_state["redemptions"][0]["status"], "pending")
+            done = client.process_next_redemption()
+            self.assertIsNotNone(done)
+            self.assertEqual(done["status"], "done")
+
+            # Web endpoints & /api/sessions.csv
+            server, store = web_server.start_web_server(host="127.0.0.1", port=0, client=client)
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                for path, payload in [
+                    ("/api/wheel", {"action": "set_items", "items": ["A", "B", "C"]}),
+                    ("/api/wheel", {"action": "spin", "triggeredBy": "Tester"}),
+                    ("/api/sessions", {"action": "save"}),
+                ]:
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}{path}",
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        res = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(res["ok"])
+
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/sessions.csv", timeout=5) as resp:
+                    csv_body = resp.read().decode("utf-8")
+                self.assertIn("session_id,channel,started_at,ended_at,peak_viewers", csv_body)
+                self.assertIn("ShopStreamer", csv_body)
+            finally:
+                if store.on_state_update in plugin_main.STATE_OBSERVERS:
+                    plugin_main.STATE_OBSERVERS.remove(store.on_state_update)
+                server.shutdown()
+                server.server_close()
+
+            # Verify v130 sample tpz2 references match entry.tp
+            with open("entry.tp", "r", encoding="utf-8") as f:
+                entry = json.load(f)
+            entry_ids = set()
+            for cat in entry["categories"]:
+                for action in cat.get("actions", []):
+                    entry_ids.add(action["id"])
+                    for data_item in action.get("data", []):
+                        entry_ids.add(data_item["id"])
+                for state in cat.get("states", []):
+                    entry_ids.add(state["id"])
+                for event in cat.get("events", []):
+                    entry_ids.add(event["id"])
+            with zipfile.ZipFile("Sample-Pages/TikTok-Live-v130-sample.tpz2", "r") as z:
+                tpz_data = z.read("data.json").decode("utf-8")
+            refs = sorted(set(re.findall(r"gitago\.TikTokLive\.[a-zA-Z0-9_.]+", tpz_data)))
+            self.assertEqual([r for r in refs if r not in entry_ids], [])
+
 
 if __name__ == "__main__":
     unittest.main()

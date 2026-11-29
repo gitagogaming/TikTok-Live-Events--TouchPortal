@@ -200,6 +200,23 @@ class TikTok_Client:
         self._timer_stop = threading.Event()
         self._timer_thread: Optional[threading.Thread] = None
 
+        # Wheel of Fortune
+        self.wheel_items: List[str] = [
+            "2x Puan",
+            "Şarkı İsteği",
+            "Selam & Shoutout",
+            "Mini Hediye",
+            "Tekrar Çevir",
+            "100 Puan",
+        ]
+        self.last_wheel_spin: Dict[str, object] = {
+            "seq": 0,
+            "items": list(self.wheel_items),
+            "winnerIndex": 0,
+            "winnerLabel": "",
+            "triggeredBy": "",
+        }
+
         # Chat Poll state
         self.poll_active: bool = False
         self.poll_question: str = ""
@@ -467,6 +484,99 @@ class TikTok_Client:
             "series": list(self.analytics_series),
             "history": self.db.list_sessions(20),
         }
+
+    # --- Wheel of Fortune --- #
+    def set_wheel_items(self, items: List[str]) -> List[str]:
+        cleaned = [str(x).strip() for x in (items or []) if str(x).strip()]
+        if len(cleaned) >= 2:
+            self.wheel_items = cleaned[:16]
+        self.last_wheel_spin["items"] = list(self.wheel_items)
+        return list(self.wheel_items)
+
+    def spin_wheel(self, triggered_by: str = "Streamer") -> Dict[str, object]:
+        items = list(self.wheel_items) or ["Ödül 1", "Ödül 2"]
+        idx = random.randrange(len(items))
+        winner_label = items[idx]
+        who = str(triggered_by or "Streamer").strip()
+        self.last_wheel_spin = {
+            "seq": int(self.last_wheel_spin.get("seq", 0)) + 1,
+            "items": items,
+            "winnerIndex": idx,
+            "winnerLabel": winner_label,
+            "triggeredBy": who,
+        }
+        _safe_update_state(f"{PLUGIN_ID}.state.wheel.LastResult", winner_label)
+        _safe_update_state(f"{PLUGIN_ID}.state.wheel.LastTriggeredBy", who)
+        self.trigger_bool_event("wheelSpun")
+        return dict(self.last_wheel_spin)
+
+    def get_wheel_state(self) -> Dict[str, object]:
+        return dict(self.last_wheel_spin)
+
+    # --- Loyalty Rewards Shop --- #
+    def get_rewards_state(self) -> Dict[str, object]:
+        return {
+            "items": self.db.list_rewards(),
+            "redemptions": self.db.list_redemptions(30),
+        }
+
+    def save_reward(self, reward: Dict[str, object]) -> Dict[str, object]:
+        return self.db.save_reward(reward)
+
+    def delete_reward(self, reward_id: str) -> None:
+        self.db.delete_reward(reward_id)
+
+    def redeem_reward(self, user_key: str, nickname: str, query: str) -> Optional[Dict[str, object]]:
+        q = str(query or "").strip().lstrip("!").lower()
+        if not q:
+            return None
+        rewards = [r for r in self.db.list_rewards() if r.get("enabled", True)]
+        matched = None
+        for r in rewards:
+            if (r.get("alias") and r["alias"].lower() == q) or r["title"].strip().lower() == q or r["id"].lower() == q:
+                matched = r
+                break
+        if matched is None:
+            for r in rewards:
+                if q in r["title"].lower():
+                    matched = r
+                    break
+        if matched is None:
+            return None
+        spent = self.db.spend_points(user_key, int(matched["cost"]))
+        if spent is None and nickname and nickname != user_key:
+            spent = self.db.spend_points(nickname, int(matched["cost"]))
+        if spent is None:
+            return None
+
+        self._sync_loyalty_top_states()
+        red = self.db.create_redemption(spent["user_key"], spent["nickname"], matched)
+        _safe_update_state(f"{PLUGIN_ID}.state.reward.LastUser", spent["nickname"])
+        _safe_update_state(f"{PLUGIN_ID}.state.reward.LastTitle", matched["title"])
+        _safe_update_state(f"{PLUGIN_ID}.state.reward.LastCost", matched["cost"])
+        self.trigger_bool_event("rewardRedeemed")
+
+        tts_msg = (matched.get("ttsText") or "{user} '{title}' ödülünü aldı!").replace("{user}", spent["nickname"]).replace("{title}", matched["title"])
+        self.last_custom_alert = {
+            "kind": "reward",
+            "title": f"🎁 {matched['title']} (-{matched['cost']} pts)",
+            "text": tts_msg,
+            "seq": int(self.last_custom_alert.get("seq", 0)) + 1,
+        }
+        if matched.get("obsScene") and self.obs.connected:
+            self.obs.switch_scene(matched["obsScene"])
+        return red
+
+    def resolve_redemption(self, redemption_id: str, status: str = "done") -> bool:
+        return self.db.update_redemption_status(redemption_id, status)
+
+    def process_next_redemption(self) -> Optional[Dict[str, object]]:
+        for red in self.db.list_redemptions(30):
+            if red["status"] == "pending":
+                self.db.update_redemption_status(red["id"], "done")
+                red["status"] = "done"
+                return red
+        return None
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
@@ -1082,6 +1192,13 @@ class TikTok_Client:
                         _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryUser", top_user)
                         _safe_update_state(f"{PLUGIN_ID}.state.loyalty.LastQueryPoints", top_pts)
                         self.trigger_bool_event("loyaltyQuery")
+                    elif cmd_name in ("cark", "wheel"):
+                        nick = str(getattr(user, "nickname", "") if user else "İzleyici")
+                        self.spin_wheel(nick)
+                    elif cmd_name in ("odul", "redeem") and cmd_args and user is not None:
+                        uid = str(getattr(user, "user_id", "") or getattr(user, "nickname", "") or "")
+                        nick = str(getattr(user, "nickname", "") or uid)
+                        self.redeem_reward(uid, nick, cmd_args)
 
                     for cc in self.db.list_custom_commands():
                         if cc["command"] == cmd_name:
@@ -1672,6 +1789,12 @@ def onAction(data):
             t_msg = (action_data[1].get("value") if len(action_data) > 1 else "") or ""
             if t_msg:
                 tk.send_announcement(t_title, t_msg, "timer")
+
+    elif action_id == f"{PLUGIN_ID}.act.SpinWheel":
+        tk.spin_wheel("TouchPortal")
+
+    elif action_id == f"{PLUGIN_ID}.act.ProcessNextReward":
+        tk.process_next_redemption()
 
 
 # Shutdown handler
