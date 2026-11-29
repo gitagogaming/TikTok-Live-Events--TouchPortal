@@ -2,7 +2,7 @@
   "plugin": {
     "id": "gitago.TikTokLive",
     "name": "TikTokLive Plugin",
-    "version": 109,
+    "version": 110,
     "sdk": 6,
     "configuration": {
       "colorDark": "#23272a",
@@ -1873,12 +1873,199 @@
       ],
       "events": [],
       "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.loyalty",
+      "name": "TikTokLive Loyalty & Points",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.AddLoyaltyPoints",
+          "name": "TikTok | Add Loyalty Points",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Award bonus loyalty points to a viewer",
+          "format": "Add {$gitago.TikTokLive.act.AddLoyaltyPoints.points$} loyalty points to {$gitago.TikTokLive.act.AddLoyaltyPoints.user$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.AddLoyaltyPoints.user",
+              "type": "text",
+              "label": "Username",
+              "default": ""
+            },
+            {
+              "id": "gitago.TikTokLive.act.AddLoyaltyPoints.points",
+              "type": "text",
+              "label": "Points",
+              "default": "50"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.ResetLoyaltyPoints",
+          "name": "TikTok | Reset Loyalty Points",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Reset all persistent viewer loyalty points",
+          "format": "Reset all viewer loyalty points",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.loyalty.Top1User",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Top 1 Viewer",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyalty.Top1Points",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Top 1 Points",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyalty.LastQueryUser",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Last !puan User",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyalty.LastQueryPoints",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Last !puan Points",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyaltyQuery",
+          "type": "text",
+          "desc": "TikTok | Loyalty Query Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.loyaltyQuery",
+          "name": "TikTok | Loyalty Points Queried",
+          "format": "When a viewer checks !puan / !top $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.loyaltyQuery"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.giftAlerts",
+      "name": "TikTokLive Gift Triggers",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.giftAlert",
+          "type": "text",
+          "desc": "TikTok | Custom Gift Trigger",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giftAlert.CustomText",
+          "type": "text",
+          "desc": "TikTok | Gift Trigger: Custom TTS Text",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.giftAlert.Sound",
+          "type": "text",
+          "desc": "TikTok | Gift Trigger: Sound Preset",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.giftAlert",
+          "name": "TikTok | Custom Gift Trigger Fired",
+          "format": "When a custom gift trigger rule matches $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.giftAlert"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.pinned",
+      "name": "TikTokLive Pinned Message",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.PinLatestMessage",
+          "name": "TikTok | Pin Latest Message",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Pin the most recent chat message or question to the OBS overlay",
+          "format": "Pin latest chat message to overlay",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.UnpinMessage",
+          "name": "TikTok | Unpin Message",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Remove the currently pinned message from the OBS overlay",
+          "format": "Unpin message from overlay",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.pinned.Active",
+          "type": "text",
+          "desc": "TikTok | Pinned Message: Active",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.pinned.User",
+          "type": "text",
+          "desc": "TikTok | Pinned Message: Username",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.pinned.Text",
+          "type": "text",
+          "desc": "TikTok | Pinned Message: Text",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.messagePinned",
+          "type": "text",
+          "desc": "TikTok | Message Pinned Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.messagePinned",
+          "name": "TikTok | Message Pinned",
+          "format": "When a message is pinned to overlay $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.messagePinned"
+        }
+      ],
+      "connectors": []
     }
   ],
   "stats": {
-    "categoriesCount": 28,
-    "actionsCount": 13,
-    "statesCount": 180,
-    "eventsCount": 20
+    "categoriesCount": 31,
+    "actionsCount": 17,
+    "statesCount": 192,
+    "eventsCount": 23
   }
 }

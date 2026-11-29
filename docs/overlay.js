@@ -21,6 +21,9 @@
   const ovGoalText = document.getElementById("ovGoalText");
   const ovGoalFill = document.getElementById("ovGoalFill");
   const pollCard = document.getElementById("pollCard");
+  const pinnedCard = document.getElementById("pinnedCard");
+  const ovPinnedUser = document.getElementById("ovPinnedUser");
+  const ovPinnedText = document.getElementById("ovPinnedText");
   const alertPopup = document.getElementById("alertPopup");
   const alertKind = document.getElementById("alertKind");
   const alertText = document.getElementById("alertText");
@@ -30,11 +33,13 @@
   if (hideSet.has("stats")) statsBar.classList.add("hidden");
   if (hideSet.has("goals")) goalBarBox.classList.add("hidden");
   if (hideSet.has("poll")) pollCard.classList.add("hidden");
+  if (hideSet.has("pinned")) pinnedCard.classList.add("hidden");
   if (hideSet.has("top") && hideSet.has("leaderboard")) topStrip.classList.add("hidden");
   if (hideSet.has("chat")) chatOverlay.classList.add("hidden");
 
   let apiBase = customBackend || ".";
   let lastSeenEventKey = "";
+  let lastGiftAlertSeq = 0;
   let alertTimer = null;
   let refreshTimer = null;
   let audioCtx = null;
@@ -45,26 +50,65 @@
     return div.innerHTML;
   }
 
-  function playBeep(isVip) {
+  function playPresetOrAudio(preset, customAudio) {
     if (!soundEnabled) return;
+    if (customAudio) {
+      try {
+        const a = new Audio(customAudio);
+        a.volume = 0.7;
+        a.play().catch(() => {});
+        return;
+      } catch {
+        // fallback to synth
+      }
+    }
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       if (!audioCtx) audioCtx = new AudioCtx();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = isVip ? "triangle" : "sine";
-      osc.frequency.setValueAtTime(isVip ? 880 : 620, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(isVip ? 1320 : 840, audioCtx.currentTime + 0.18);
-      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.26);
+      const now = audioCtx.currentTime;
+      const playTone = (freq, startOffset, dur, type = "sine") => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.16, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + dur);
+      };
+      if (preset === "fanfare") {
+        playTone(523, 0, 0.14, "triangle");
+        playTone(659, 0.12, 0.14, "triangle");
+        playTone(784, 0.24, 0.28, "triangle");
+      } else if (preset === "laser") {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(1200, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.25);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.27);
+      } else if (preset === "coin") {
+        playTone(988, 0, 0.09, "square");
+        playTone(1319, 0.08, 0.2, "square");
+      } else {
+        playTone(660, 0, 0.15, "sine");
+        playTone(880, 0.12, 0.2, "sine");
+      }
     } catch {
       // ignore
     }
+  }
+
+  function playBeep(isVip) {
+    playPresetOrAudio(isVip ? "fanfare" : "chime", "");
   }
 
   function speak(text) {
@@ -113,6 +157,25 @@
         document.getElementById("ovPollFill2").style.width = `${snap.poll.option2Pct || 0}%`;
       } else {
         pollCard.classList.add("hidden");
+      }
+    }
+
+    if (!hideSet.has("pinned")) {
+      if (snap.pinned && snap.pinned.active) {
+        pinnedCard.classList.remove("hidden");
+        ovPinnedUser.textContent = snap.pinned.user || "İzleyici";
+        ovPinnedText.textContent = snap.pinned.text || "";
+      } else {
+        pinnedCard.classList.add("hidden");
+      }
+    }
+
+    if (snap.giftAlert && snap.giftAlert.seq && snap.giftAlert.seq !== lastGiftAlertSeq) {
+      lastGiftAlertSeq = snap.giftAlert.seq;
+      playPresetOrAudio(snap.giftAlert.sound || "fanfare", snap.giftAlert.customAudio || "");
+      if (snap.giftAlert.customText) {
+        showAlert("GIFT RULE", snap.giftAlert.customText, true);
+        speak(snap.giftAlert.customText);
       }
     }
 

@@ -28,7 +28,11 @@
     poll: { active: false, question: "", option1: "Valorant", option1Votes: 0, option1Pct: 0, option2: "CS2", option2Votes: 0, option2Pct: 0, totalVotes: 0 },
     giveaway: { active: false, keyword: "!katil", entriesCount: 0, winner: "", winnerUserId: "" },
     moderation: { blockedWords: [], blockLinks: false, filteredCount: 0 },
-    obs: { url: "ws://127.0.0.1:4455", connected: false, lastError: "", rules: {} },
+    obs: { url: "ws://127.0.0.1:4455", connected: false, lastError: "", scenes: [], currentScene: "", rules: {} },
+    loyalty: { top: [], totalUsers: 0 },
+    giftRules: [],
+    giftAlert: { customText: "", sound: "", customAudio: "", seq: 0 },
+    pinned: { active: false, kind: "comment", user: "", text: "", avatar: "" },
     messages: [],
     topViewers: [],
     events: [],
@@ -99,6 +103,13 @@
       ovScale: "Ölçek:",
       copyUrlBtn: "URL Kopyala",
       openPreviewBtn: "Önizlemeyi Aç",
+      unpinBtn: "Sabitlemeyi Kaldır",
+      loyaltyTitle: "Kalıcı Sadakat Puanı (!puan / !top)",
+      loyaltyAddBtn: "+ Puan Ekle",
+      loyaltyResetBtn: "Puanları Sıfırla",
+      giftRulesTitle: "Hediye Tetikleyicileri (Ses & TTS & OBS)",
+      giftRuleSaveBtn: "Kural Ekle / Kaydet",
+      ovPinned: "Sabit Mesaj",
     },
     en: {
       subtitleText: "TouchPortal Plugin & Live Web Control Panel",
@@ -164,12 +175,20 @@
       ovScale: "Scale:",
       copyUrlBtn: "Copy URL",
       openPreviewBtn: "Open Preview",
+      unpinBtn: "Unpin",
+      loyaltyTitle: "Persistent Loyalty Points (!puan / !top)",
+      loyaltyAddBtn: "+ Add Points",
+      loyaltyResetBtn: "Reset Points",
+      giftRulesTitle: "Gift Triggers (Sound & TTS & OBS)",
+      giftRuleSaveBtn: "Add / Save Rule",
+      ovPinned: "Pinned Msg",
     },
   };
   let currentLang = localStorage.getItem("tiktoklive_lang") || "tr";
 
   let latestSnapshot = localDemoState;
   let lastAudioEventKey = "";
+  let lastGiftAlertSeq = 0;
   let audioCtx = null;
 
   const els = {
@@ -267,6 +286,25 @@
     generatedOverlayUrl: document.getElementById("generatedOverlayUrl"),
     copyOverlayUrlBtn: document.getElementById("copyOverlayUrlBtn"),
     openGeneratedOverlayBtn: document.getElementById("openGeneratedOverlayBtn"),
+    pinnedBanner: document.getElementById("pinnedBanner"),
+    pinnedBannerUser: document.getElementById("pinnedBannerUser"),
+    pinnedBannerText: document.getElementById("pinnedBannerText"),
+    unpinMsgBtn: document.getElementById("unpinMsgBtn"),
+    loyaltyBadge: document.getElementById("loyaltyBadge"),
+    loyaltyAddForm: document.getElementById("loyaltyAddForm"),
+    loyaltyUserInput: document.getElementById("loyaltyUserInput"),
+    loyaltyPtsInput: document.getElementById("loyaltyPtsInput"),
+    loyaltyList: document.getElementById("loyaltyList"),
+    loyaltyResetBtn: document.getElementById("loyaltyResetBtn"),
+    giftRulesBadge: document.getElementById("giftRulesBadge"),
+    giftRuleForm: document.getElementById("giftRuleForm"),
+    grGiftNameInput: document.getElementById("grGiftNameInput"),
+    grMinDiamondsInput: document.getElementById("grMinDiamondsInput"),
+    grTtsInput: document.getElementById("grTtsInput"),
+    grSoundSelect: document.getElementById("grSoundSelect"),
+    grObsSceneInput: document.getElementById("grObsSceneInput"),
+    grAudioFileInput: document.getElementById("grAudioFileInput"),
+    giftRulesList: document.getElementById("giftRulesList"),
     toast: document.getElementById("toast"),
   };
 
@@ -301,28 +339,67 @@
     }
   }
 
-  function playAlertTone(kind) {
-    if (!els.soundEnabledChk?.checked) return;
+  function playPresetOrAudio(preset, customAudio) {
+    if (customAudio) {
+      try {
+        const a = new Audio(customAudio);
+        a.volume = Number(els.audioVolumeRange?.value || 0.6);
+        a.play().catch(() => {});
+        return;
+      } catch {
+        // fallback to synth
+      }
+    }
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       if (!audioCtx) audioCtx = new AudioCtx();
       if (audioCtx.state === "suspended") audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      const now = audioCtx.currentTime;
       const vol = Number(els.audioVolumeRange?.value || 0.6) * 0.22;
-      osc.type = kind === "bigGift" ? "triangle" : "sine";
-      osc.frequency.setValueAtTime(kind === "bigGift" ? 880 : kind === "newFollower" ? 660 : 520, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(kind === "bigGift" ? 1320 : 780, audioCtx.currentTime + 0.18);
-      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.26);
+      const playTone = (freq, startOffset, dur, type = "sine") => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(vol, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + dur);
+      };
+      if (preset === "fanfare") {
+        playTone(523, 0, 0.14, "triangle");
+        playTone(659, 0.12, 0.14, "triangle");
+        playTone(784, 0.24, 0.28, "triangle");
+      } else if (preset === "laser") {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(1200, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.25);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.27);
+      } else if (preset === "coin") {
+        playTone(988, 0, 0.09, "square");
+        playTone(1319, 0.08, 0.2, "square");
+      } else {
+        playTone(660, 0, 0.15, "sine");
+        playTone(880, 0.12, 0.2, "sine");
+      }
     } catch {
       // Ignore Web Audio restrictions
     }
+  }
+
+  function playAlertTone(kind) {
+    if (!els.soundEnabledChk?.checked) return;
+    playPresetOrAudio(kind === "bigGift" ? "fanfare" : "chime", "");
   }
 
   function speakText(text) {
@@ -521,6 +598,65 @@
     els.openGeneratedOverlayBtn.href = built;
   }
 
+  function renderPinned(pinned) {
+    if (!els.pinnedBanner) return;
+    if (pinned && pinned.active && pinned.text) {
+      els.pinnedBanner.classList.remove("hidden");
+      els.pinnedBannerUser.textContent = pinned.user || "İzleyici";
+      els.pinnedBannerText.textContent = pinned.text;
+    } else {
+      els.pinnedBanner.classList.add("hidden");
+    }
+  }
+
+  function renderLoyalty(loyalty) {
+    if (!loyalty || !els.loyaltyList) return;
+    const isEn = currentLang === "en";
+    const rows = loyalty.top || [];
+    if (els.loyaltyBadge) {
+      els.loyaltyBadge.textContent = `${loyalty.totalUsers || rows.length} ${isEn ? "viewers" : "izleyici"}`;
+    }
+    els.loyaltyList.innerHTML =
+      rows.length > 0
+        ? rows
+            .map(
+              (r, i) => `
+          <li class="top-item">
+            <span><strong>#${i + 1}</strong> ${escapeHtml(r.nickname || r.user_key)}</span>
+            <span class="badge">${escapeHtml(r.points)} pts</span>
+          </li>`
+            )
+            .join("")
+        : `<li class="empty-state">${isEn ? "No loyalty points yet..." : "Henüz puan kaydı yok..."}</li>`;
+  }
+
+  function renderGiftRules(rules) {
+    if (!els.giftRulesList) return;
+    const isEn = currentLang === "en";
+    const list = rules || [];
+    if (els.giftRulesBadge) {
+      els.giftRulesBadge.textContent = `${list.length} ${isEn ? "rules" : "kural"}`;
+    }
+    els.giftRulesList.innerHTML =
+      list.length > 0
+        ? list
+            .map(
+              (r) => `
+          <li class="top-item" style="gap: 8px; flex-wrap: wrap;">
+            <div>
+              <strong>${escapeHtml(r.giftName || "*")}</strong> (&ge; ${escapeHtml(r.minDiamonds)} 💎)
+              <div class="meta">${escapeHtml(r.soundPreset)}${r.customAudio ? " + MP3/WAV" : ""}${r.obsScene ? ` → OBS: ${escapeHtml(r.obsScene)}` : ""}</div>
+            </div>
+            <div class="control-actions">
+              <button type="button" class="btn btn-secondary btn-sm gr-test-btn" data-id="${escapeHtml(r.id)}">Test</button>
+              <button type="button" class="btn btn-danger btn-sm gr-del-btn" data-id="${escapeHtml(r.id)}">Sil</button>
+            </div>
+          </li>`
+            )
+            .join("")
+        : `<li class="empty-state">${isEn ? "No custom gift rules yet." : "Henüz özel hediye kuralı yok."}</li>`;
+  }
+
   function renderSnapshot(snap) {
     latestSnapshot = snap;
     updateStatusBadge(snap.status);
@@ -537,6 +673,18 @@
     renderGiveaway(snap.giveaway);
     renderModeration(snap.moderation);
     renderObs(snap.obs);
+    renderPinned(snap.pinned);
+    renderLoyalty(snap.loyalty);
+    renderGiftRules(snap.giftRules);
+    if (snap.giftAlert && snap.giftAlert.seq && snap.giftAlert.seq !== lastGiftAlertSeq) {
+      lastGiftAlertSeq = snap.giftAlert.seq;
+      if (els.soundEnabledChk?.checked) {
+        playPresetOrAudio(snap.giftAlert.sound || "chime", snap.giftAlert.customAudio || "");
+      }
+      if (els.ttsEnabledChk?.checked && snap.giftAlert.customText) {
+        speakText(snap.giftAlert.customText);
+      }
+    }
     handleAudioForEvents(snap.events);
 
     if (snap.lastError) {
@@ -573,7 +721,10 @@
               <div class="chat-msg">${escapeHtml(m.message || "")}</div>
             </div>
           </div>
-          <span class="meta">Slot ${escapeHtml(m.slot)}</span>
+          <div class="control-actions">
+            <button type="button" class="btn btn-ghost btn-sm pin-item-btn" data-user="${escapeHtml(m.username || "Kullanıcı")}" data-text="${escapeHtml(m.message || "")}" data-kind="comment" title="OBS Overlay'e sabitle">📌</button>
+            <span class="meta">Slot ${escapeHtml(m.slot)}</span>
+          </div>
         </li>`;
         })
         .join("");
@@ -607,7 +758,10 @@
             <strong>${escapeHtml(ev.user || "")}</strong>
             <span>${escapeHtml(ev.summary || "")}</span>
           </div>
-          <span class="meta">${escapeHtml(ev.time || "")}</span>
+          <div class="control-actions">
+            ${ev.kind === "newQuestion" || ev.kind === "newComment" ? `<button type="button" class="btn btn-ghost btn-sm pin-item-btn" data-user="${escapeHtml(ev.user || "İzleyici")}" data-text="${escapeHtml(ev.summary || "")}" data-kind="${escapeHtml(ev.kind)}">📌</button>` : ""}
+            <span class="meta">${escapeHtml(ev.time || "")}</span>
+          </div>
         </li>`
         )
         .join("");
@@ -1358,6 +1512,215 @@
       showToast("OBS Overlay URL kopyalandı!");
     } catch {
       showToast(els.generatedOverlayUrl.value);
+    }
+  });
+
+  async function pinMessageRequest(user, text, kind = "comment") {
+    if (!isLiveBackend) {
+      localDemoState.pinned = { active: true, user, text, kind, avatar: "" };
+      renderSnapshot(localDemoState);
+      showToast("Demo mesajı sabitlendi!");
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/pin"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pin", user, text, kind }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Mesaj OBS Overlay'e sabitlendi!");
+      }
+    } catch {
+      showToast("Mesaj sabitlenemedi.");
+    }
+  }
+
+  document.addEventListener("click", async (e) => {
+    const pinBtn = e.target.closest(".pin-item-btn");
+    if (pinBtn) {
+      await pinMessageRequest(
+        pinBtn.getAttribute("data-user") || "İzleyici",
+        pinBtn.getAttribute("data-text") || "",
+        pinBtn.getAttribute("data-kind") || "comment"
+      );
+      return;
+    }
+    const testBtn = e.target.closest(".gr-test-btn");
+    if (testBtn) {
+      const id = testBtn.getAttribute("data-id");
+      if (!isLiveBackend) {
+        const r = localDemoState.giftRules.find((x) => x.id === id);
+        if (r) {
+          playPresetOrAudio(r.soundPreset, r.customAudio);
+          showToast(`Test: ${r.ttsTemplate}`);
+        }
+        return;
+      }
+      try {
+        const resp = await fetch(apiUrl("/api/gift-rules"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "test", id }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.snapshot) {
+          renderSnapshot(data.snapshot);
+          showToast("Hediye kuralı test edildi!");
+        }
+      } catch {
+        showToast("Kural test edilemedi.");
+      }
+      return;
+    }
+    const delBtn = e.target.closest(".gr-del-btn");
+    if (delBtn) {
+      const id = delBtn.getAttribute("data-id");
+      if (!isLiveBackend) {
+        localDemoState.giftRules = localDemoState.giftRules.filter((x) => x.id !== id);
+        renderSnapshot(localDemoState);
+        return;
+      }
+      try {
+        const resp = await fetch(apiUrl("/api/gift-rules"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", id }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+      } catch {
+        showToast("Kural silinemedi.");
+      }
+    }
+  });
+
+  els.unpinMsgBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      localDemoState.pinned = { active: false, kind: "comment", user: "", text: "", avatar: "" };
+      renderSnapshot(localDemoState);
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/pin"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unpin" }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) renderSnapshot(data.snapshot);
+    } catch {
+      showToast("Sabitleme kaldırılamadı.");
+    }
+  });
+
+  els.loyaltyAddForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const user = els.loyaltyUserInput.value.trim();
+    const points = Math.max(1, Number(els.loyaltyPtsInput.value || 50));
+    if (!user) return;
+    if (!isLiveBackend) {
+      const existing = localDemoState.loyalty.top.find((r) => r.nickname === user);
+      if (existing) existing.points += points;
+      else localDemoState.loyalty.top.push({ user_key: user, nickname: user, points });
+      localDemoState.loyalty.top.sort((a, b) => b.points - a.points);
+      localDemoState.loyalty.totalUsers = localDemoState.loyalty.top.length;
+      renderSnapshot(localDemoState);
+      els.loyaltyUserInput.value = "";
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/loyalty"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add", user, points }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        els.loyaltyUserInput.value = "";
+        renderSnapshot(data.snapshot);
+        showToast("Sadakat puanı eklendi.");
+      }
+    } catch {
+      showToast("Puan eklenemedi.");
+    }
+  });
+
+  els.loyaltyResetBtn?.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      localDemoState.loyalty = { top: [], totalUsers: 0 };
+      renderSnapshot(localDemoState);
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/loyalty"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset" }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Tüm sadakat puanları sıfırlandı.");
+      }
+    } catch {
+      showToast("Puanlar sıfırlanamadı.");
+    }
+  });
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return resolve("");
+      if (file.size > 450 * 1024) {
+        return reject(new Error("Ses dosyası 450KB'dan küçük olmalı."));
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Dosya okunamadı."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  els.giftRuleForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    let customAudio = "";
+    try {
+      customAudio = await readFileAsDataUrl(els.grAudioFileInput?.files?.[0]);
+    } catch (err) {
+      showToast(err.message);
+      return;
+    }
+    const rule = {
+      id: `rule_${Date.now()}`,
+      giftName: els.grGiftNameInput.value.trim(),
+      minDiamonds: Math.max(1, Number(els.grMinDiamondsInput.value || 1)),
+      ttsTemplate: els.grTtsInput.value.trim() || "{user} {count}x {gift} gönderdi!",
+      soundPreset: els.grSoundSelect.value || "chime",
+      customAudio,
+      obsScene: els.grObsSceneInput.value.trim(),
+    };
+    if (!isLiveBackend) {
+      localDemoState.giftRules.unshift(rule);
+      renderSnapshot(localDemoState);
+      showToast("Demo hediye kuralı eklendi!");
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/gift-rules"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", rule }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        if (els.grAudioFileInput) els.grAudioFileInput.value = "";
+        renderSnapshot(data.snapshot);
+        showToast("Hediye kuralı kaydedildi!");
+      }
+    } catch {
+      showToast("Kural kaydedilemedi.");
     }
   });
 

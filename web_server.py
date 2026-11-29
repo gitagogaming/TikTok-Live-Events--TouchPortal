@@ -88,6 +88,9 @@ class DashboardStore:
                 "liveEnded",
                 "pollUpdate",
                 "giveawayWinner",
+                "loyaltyQuery",
+                "giftAlert",
+                "messagePinned",
             }:
                 event_record = self._build_event_record(short_key, now_ts)
                 self.recent_events.appendleft(event_record)
@@ -152,6 +155,15 @@ class DashboardStore:
         elif event_key == "giveawayWinner":
             name = self.states.get(f"{PLUGIN_ID}.state.giveaway.Winner", "")
             summary = f"Won giveaway ({self.states.get(f'{PLUGIN_ID}.state.giveaway.Keyword', '!katil')})"
+        elif event_key == "loyaltyQuery":
+            name = self.states.get(f"{PLUGIN_ID}.state.loyalty.LastQueryUser", "")
+            summary = f"{self.states.get(f'{PLUGIN_ID}.state.loyalty.LastQueryPoints', '0')} puan"
+        elif event_key == "giftAlert":
+            name = "Gift Trigger"
+            summary = self.states.get(f"{PLUGIN_ID}.state.giftAlert.CustomText", "")
+        elif event_key == "messagePinned":
+            name = self.states.get(f"{PLUGIN_ID}.state.pinned.User", "")
+            summary = f"📌 {self.states.get(f'{PLUGIN_ID}.state.pinned.Text', '')}"
 
         return {
             "kind": event_key,
@@ -258,6 +270,10 @@ class DashboardStore:
             "giveaway": self.client.get_giveaway_state() if hasattr(self.client, "get_giveaway_state") else {},
             "moderation": self.client.get_moderation_state() if hasattr(self.client, "get_moderation_state") else {},
             "obs": self.client.obs.status() if hasattr(self.client, "obs") else {},
+            "loyalty": self.client.get_loyalty_state() if hasattr(self.client, "get_loyalty_state") else {"top": [], "totalUsers": 0},
+            "giftRules": self.client.get_gift_rules() if hasattr(self.client, "get_gift_rules") else [],
+            "giftAlert": getattr(self.client, "last_gift_alert", {}),
+            "pinned": self.client.get_pinned_state() if hasattr(self.client, "get_pinned_state") else {"active": False},
             "messages": messages,
             "topViewers": top_viewers,
             "events": events_copy,
@@ -570,6 +586,73 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                     )
                 else:
                     self._send_json({"ok": False, "error": "Unknown OBS action"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/loyalty":
+                action = str(body.get("action") or "").strip().lower()
+                if action == "add":
+                    user = str(body.get("user") or "").strip()
+                    try:
+                        pts = int(body.get("points") or 0)
+                    except (TypeError, ValueError):
+                        pts = 0
+                    if not user or pts <= 0:
+                        self._send_json({"ok": False, "error": "Valid user and positive points required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.add_loyalty_points(user, pts)
+                elif action == "reset":
+                    store.client.reset_loyalty_points()
+                else:
+                    self._send_json({"ok": False, "error": "action must be add or reset"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/gift-rules":
+                action = str(body.get("action") or "").strip().lower()
+                if action == "save":
+                    rule_data = body.get("rule") or body
+                    store.client.save_gift_rule(rule_data)
+                elif action == "delete":
+                    rid = str(body.get("id") or "").strip()
+                    if not rid:
+                        self._send_json({"ok": False, "error": "Rule id required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.delete_gift_rule(rid)
+                elif action == "test":
+                    rid = str(body.get("id") or "").strip()
+                    if not store.client.test_gift_rule(rid):
+                        self._send_json({"ok": False, "error": "Rule not found"}, HTTPStatus.BAD_REQUEST)
+                        return
+                else:
+                    self._send_json({"ok": False, "error": "action must be save, delete, or test"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/pin":
+                action = str(body.get("action") or "pin").strip().lower()
+                if action == "unpin":
+                    store.client.unpin_message()
+                elif action == "pin_latest":
+                    if not store.client.pin_latest_message():
+                        self._send_json({"ok": False, "error": "No messages to pin"}, HTTPStatus.BAD_REQUEST)
+                        return
+                elif action == "pin":
+                    text = str(body.get("text") or "").strip()
+                    if not text:
+                        self._send_json({"ok": False, "error": "text is required"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    store.client.pin_message(
+                        str(body.get("user") or "İzleyici"),
+                        text,
+                        str(body.get("kind") or "comment"),
+                        str(body.get("avatar") or ""),
+                    )
+                else:
+                    self._send_json({"ok": False, "error": "action must be pin, pin_latest, or unpin"}, HTTPStatus.BAD_REQUEST)
                     return
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
                 return

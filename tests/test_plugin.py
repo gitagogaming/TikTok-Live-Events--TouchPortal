@@ -585,6 +585,120 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
         cat = web_server._load_catalog_safe(resolved)
         self.assertIn("categories", cat)
 
+    def test_loyalty_gift_rules_pin_and_v110_tpz2(self):
+        import tempfile
+        import os
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_file = os.path.join(tmpdir, "test_stream.db")
+            client = plugin_main.TikTok_Client(db_path=db_file)
+
+            user = types.SimpleNamespace(
+                nickname="SadikIzleyici",
+                user_id=777,
+                info=types.SimpleNamespace(followers=50, follow_role=1),
+                avatar=types.SimpleNamespace(urls=[]),
+            )
+
+            # Save a custom gift trigger rule
+            rule = client.save_gift_rule({
+                "id": "r_lion",
+                "giftName": "Lion",
+                "minDiamonds": 100,
+                "ttsTemplate": "{user} {count}x {gift} atti!",
+                "soundPreset": "fanfare",
+                "obsScene": "VIPScene",
+            })
+            self.assertEqual(rule["id"], "r_lion")
+
+            # Comment awards 2 pts, Gift (100 diamonds) awards 1000 pts + fires gift trigger
+            asyncio.run(client.on_comment(types.SimpleNamespace(user=user, comment="Merhaba!")))
+            asyncio.run(client.on_comment(types.SimpleNamespace(user=user, comment="!puan")))
+            client.obs.connected = True
+            with patch.object(client.obs, "switch_scene") as mock_obs_scene:
+                asyncio.run(
+                    client.on_gift(
+                        types.SimpleNamespace(
+                            user=user,
+                            gift=types.SimpleNamespace(
+                                id=5879,
+                                count=1,
+                                repeat_end=1,
+                                info=types.SimpleNamespace(type=1, name="Lion", diamond_count=100),
+                            ),
+                        )
+                    )
+                )
+            client.obs.connected = False
+            mock_obs_scene.assert_called_with("VIPScene")
+            self.assertEqual(client.last_gift_alert["sound"], "fanfare")
+            self.assertEqual(client.last_gift_alert["customText"], "SadikIzleyici 1x Lion atti!")
+
+            # Check persistent SQLite points
+            loyalty = client.get_loyalty_state()
+            self.assertGreaterEqual(loyalty["top"][0]["points"], 1004)
+
+            # Pin latest message & unpin
+            self.assertTrue(client.pin_latest_message())
+            self.assertTrue(client.get_pinned_state()["active"])
+            client.unpin_message()
+            self.assertFalse(client.get_pinned_state()["active"])
+
+            # Verify v110 sample tpz2 references match entry.tp
+            with open("entry.tp", "r", encoding="utf-8") as f:
+                entry = json.load(f)
+            entry_ids = set()
+            for cat in entry["categories"]:
+                for action in cat.get("actions", []):
+                    entry_ids.add(action["id"])
+                    for data_item in action.get("data", []):
+                        entry_ids.add(data_item["id"])
+                for state in cat.get("states", []):
+                    entry_ids.add(state["id"])
+                for event in cat.get("events", []):
+                    entry_ids.add(event["id"])
+            with zipfile.ZipFile("Sample-Pages/TikTok-Live-v110-sample.tpz2", "r") as z:
+                tpz_data = z.read("data.json").decode("utf-8")
+            refs = sorted(set(re.findall(r"gitago\.TikTokLive\.[a-zA-Z0-9_.]+", tpz_data)))
+            self.assertEqual([r for r in refs if r not in entry_ids], [])
+
+    def test_v110_web_endpoints(self):
+        import tempfile
+        import os
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            client = plugin_main.TikTok_Client(db_path=os.path.join(tmpdir, "api_test.db"))
+            server, store = web_server.start_web_server(host="127.0.0.1", port=0, client=client)
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                for path, payload in [
+                    ("/api/loyalty", {"action": "add", "user": "VIPUser", "points": 250}),
+                    ("/api/gift-rules", {"action": "save", "rule": {"id": "r1", "giftName": "Rose", "minDiamonds": 1, "soundPreset": "coin"}}),
+                    ("/api/gift-rules", {"action": "test", "id": "r1"}),
+                    ("/api/pin", {"action": "pin", "user": "VIPUser", "text": "Harika yayin!"}),
+                ]:
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}{path}",
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        res = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(res["ok"])
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5) as resp:
+                    snap = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(snap["loyalty"]["top"][0]["points"], 250)
+                self.assertEqual(snap["giftRules"][0]["id"], "r1")
+                self.assertTrue(snap["pinned"]["active"])
+            finally:
+                if store.on_state_update in plugin_main.STATE_OBSERVERS:
+                    plugin_main.STATE_OBSERVERS.remove(store.on_state_update)
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
