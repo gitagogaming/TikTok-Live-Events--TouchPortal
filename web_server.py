@@ -325,9 +325,6 @@ def run_demo_burst(client: plugin_main.TikTok_Client) -> None:
             sample_comments.extend(["!1", "!2", "!1"])
         if getattr(client, "giveaway_active", False) and getattr(client, "giveaway_keyword", ""):
             sample_comments.extend([client.giveaway_keyword, client.giveaway_keyword])
-        await client.on_viewercountUpdate(
-            types.SimpleNamespace(viewer_count=random.randint(85, 240), top_viewers=[])
-        )
         await client.on_join(
             types.SimpleNamespace(
                 user=u,

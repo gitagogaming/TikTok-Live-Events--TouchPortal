@@ -1051,8 +1051,8 @@ class TikTok_Client:
                 cmd_name = parts[0].lower()
                 cmd_args = parts[1] if len(parts) > 1 else ""
                 now = time.monotonic()
-                last_used = self._command_last_used.get(cmd_name, 0.0)
-                if now - last_used >= self.command_cooldown:
+                last_used = self._command_last_used.get(cmd_name)
+                if last_used is None or (now - last_used >= self.command_cooldown):
                     self._command_last_used[cmd_name] = now
                     _safe_update_state(f"{PLUGIN_ID}.state.chatCommand.Command", cmd_name)
                     _safe_update_state(f"{PLUGIN_ID}.state.chatCommand.Args", cmd_args)
@@ -1085,8 +1085,8 @@ class TikTok_Client:
 
                     for cc in self.db.list_custom_commands():
                         if cc["command"] == cmd_name:
-                            cc_last = self._custom_cmd_cooldowns.get(cmd_name, 0.0)
-                            if now - cc_last >= max(0, int(cc.get("cooldown") or 0)):
+                            cc_last = self._custom_cmd_cooldowns.get(cmd_name)
+                            if cc_last is None or (now - cc_last >= max(0, int(cc.get("cooldown") or 0))):
                                 self._custom_cmd_cooldowns[cmd_name] = now
                                 nick = str(getattr(user, "nickname", "") if user else "")
                                 resp_text = cc["response"].replace("{user}", nick or "İzleyici")
