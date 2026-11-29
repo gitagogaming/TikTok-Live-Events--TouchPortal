@@ -301,6 +301,42 @@ class TestPluginControls(unittest.TestCase):
         self.assertEqual(plugin_main.tk.total_diamonds, 0)
         self.assertEqual(len(plugin_main.tk.last_5_messages), 0)
 
+    def test_error_formatting_and_stop_clears_last_error(self):
+        try:
+            try:
+                raise ConnectionError("TLS/SSL connection closed")
+            except ConnectionError as inner:
+                raise RuntimeError("Failed to fetch room id") from inner
+        except RuntimeError as outer:
+            formatted = plugin_main._format_tiktok_error(outer)
+
+        self.assertIn("Failed to fetch room id", formatted)
+        self.assertIn("ConnectionError: TLS/SSL connection closed", formatted)
+
+        client = plugin_main.TikTok_Client()
+        client.last_error = formatted
+        client.stop_TikTok_Thread()
+        self.assertEqual(client.last_error, "")
+
+    def test_message_avatar_is_cleared_when_missing(self):
+        client = plugin_main.TikTok_Client()
+        emitted = []
+        plugin_main.STATE_OBSERVERS.append(lambda sid, val: emitted.append((sid, val)))
+        try:
+            client.last_5_messages.append({
+                "nickname": "NoAvatarUser",
+                "comment": "hi",
+                "user_id": 42,
+                "followers": 10,
+                "follow_role": 0,
+                "avatar_url": None,
+            })
+            asyncio.run(client.update_message_states())
+        finally:
+            plugin_main.STATE_OBSERVERS.pop()
+
+        self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.message_1.Avatar", ""), emitted)
+
     def test_notification_click_opens_release_url(self):
         plugin_main.latest_update_tag = "v1.0.5"
         with patch("main.webbrowser.open") as mock_open:

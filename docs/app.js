@@ -466,15 +466,21 @@
       runBrowserDemoBurst();
       return;
     }
-    const resp = await fetch(apiUrl("/api/connect"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username }),
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      renderSnapshot(data.snapshot);
-      showToast(`${username} kanalına bağlanılıyor...`);
+    try {
+      const resp = await fetch(apiUrl("/api/connect"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast(`${username} kanalına bağlanılıyor...`);
+      } else {
+        showToast(data.error || "Bağlantı başlatılamadı.");
+      }
+    } catch {
+      showToast("Sunucuya bağlanırken ağ hatası oluştu.");
     }
   });
 
@@ -484,11 +490,17 @@
       showToast("Demo bağlantısı durduruldu.");
       return;
     }
-    const resp = await fetch(apiUrl("/api/disconnect"), { method: "POST" });
-    if (resp.ok) {
-      const data = await resp.json();
-      renderSnapshot(data.snapshot);
-      showToast("Bağlantı kesildi.");
+    try {
+      const resp = await fetch(apiUrl("/api/disconnect"), { method: "POST" });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Bağlantı kesildi.");
+      } else {
+        showToast(data.error || "Bağlantı kesilemedi.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 
@@ -498,11 +510,17 @@
       showToast("Demo olaylar üretildi.");
       return;
     }
-    const resp = await fetch(apiUrl("/api/demo"), { method: "POST" });
-    if (resp.ok) {
-      const data = await resp.json();
-      renderSnapshot(data.snapshot);
-      showToast("Python sunucusu üzerinden demo olaylar gönderildi.");
+    try {
+      const resp = await fetch(apiUrl("/api/demo"), { method: "POST" });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Python sunucusu üzerinden demo olaylar gönderildi.");
+      } else {
+        showToast(data.error || "Demo olay gönderilemedi.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
     }
   });
 

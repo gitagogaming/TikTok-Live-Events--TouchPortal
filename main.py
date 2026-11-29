@@ -24,6 +24,7 @@ from TikTokLive.types import (
     FailedParseUserHTML,
     InitialCursorMissing,
     LiveNotFound,
+    SignatureRateLimitReached,
     WebsocketConnectionFailed,
 )
 from TikTokLive.types.events import (
@@ -112,6 +113,20 @@ def _safe_update_state(state_id: str, value) -> None:
     _emit_tp_state(state_id, "" if value is None else str(value))
 
 
+def _format_tiktok_error(exc: Exception) -> str:
+    """Unwrap chained exceptions (e.g. FailedFetchRoomInfo -> ConnectError) for clear diagnostics."""
+    parts: List[str] = []
+    seen = set()
+    cur: Optional[BaseException] = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        msg = str(cur).strip() or type(cur).__name__
+        if msg not in parts:
+            parts.append(f"{type(cur).__name__}: {msg}" if parts else msg)
+        cur = cur.__cause__ or cur.__context__
+    return " | ".join(parts) if parts else type(exc).__name__
+
+
 class TikTok_Client:
     def __init__(self) -> None:
         self.tiktok: Optional[TikTokLiveClient] = None
@@ -193,6 +208,7 @@ class TikTok_Client:
         self.tiktok.add_listener("connect", self.on_connect)
         self.tiktok.add_listener("disconnect", self.on_disconnect)
         self.tiktok.add_listener("live_end", self.on_live_end)
+        self.tiktok.add_listener("error", self.on_error)
         g_log.info("Starting TikTok Live Chat")
         return self.tiktok
 
@@ -230,6 +246,14 @@ class TikTok_Client:
                     if not self.startup or self._stop_event.is_set():
                         break
                     self.set_status("Disconnected")
+                except SignatureRateLimitReached as e:
+                    wait_s = max(5, int(getattr(e, "retry_after", 15) or 15))
+                    self.last_error = f"Rate limit reached, retrying in {wait_s}s ({_format_tiktok_error(e)})"
+                    g_log.warning(self.last_error)
+                    self.set_status("Rate Limited / Retrying")
+                    if self.startup and not self._stop_event.is_set():
+                        self._stop_event.wait(timeout=wait_s)
+                    continue
                 except (
                     FailedConnection,
                     FailedParseUserHTML,
@@ -239,14 +263,20 @@ class TikTok_Client:
                     WebsocketConnectionFailed,
                     FailedHTTPRequest,
                 ) as e:
-                    self.last_error = str(e) or type(e).__name__
-                    g_log.info(f"Unable to connect to TikTok (user may be offline). Trying Again... ({e})")
-                    self.set_status("Offline / Retrying")
+                    detail = _format_tiktok_error(e)
+                    self.last_error = detail
+                    lower_detail = detail.lower()
+                    if isinstance(e, LiveNotFound) or "user might be offline" in lower_detail:
+                        g_log.info(f"User appears offline. Trying again... ({detail})")
+                        self.set_status("Offline / Retrying")
+                    else:
+                        g_log.warning(f"Unable to connect to TikTok. Trying again... ({detail})")
+                        self.set_status("Connection Error / Retrying")
                 except (AlreadyConnecting, AlreadyConnected):
                     g_log.info("Already connecting/connected, retrying...")
                 except Exception as e:
-                    self.last_error = str(e) or type(e).__name__
-                    g_log.error(f"Unexpected error in TikTok client loop: {e}")
+                    self.last_error = _format_tiktok_error(e)
+                    g_log.error(f"Unexpected error in TikTok client loop: {self.last_error}")
                     self.set_status("Error")
                 finally:
                     self._loop = None
@@ -303,6 +333,7 @@ class TikTok_Client:
             self.thread.join(timeout=3)
 
         self.isalive = False
+        self.last_error = ""
         self.set_status("Disconnected")
         g_log.info("THE TIKTOK LIVE CHAT HAS BEEN STOPPED")
 
@@ -321,8 +352,7 @@ class TikTok_Client:
     async def update_userAvatar(self, user, state_prefix: str) -> None:
         image_url = _extract_avatar_url(user)
         base64_data = await self._get_image_base64(image_url)
-        if base64_data:
-            _safe_update_state(f"{PLUGIN_ID}.state.{state_prefix}.Avatar", base64_data)
+        _safe_update_state(f"{PLUGIN_ID}.state.{state_prefix}.Avatar", base64_data or "")
 
     async def update_userStates(self, user, state_prefix: str) -> None:
         """Updates the basic user info for specified event & userAvatar."""
@@ -350,8 +380,7 @@ class TikTok_Client:
             _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.Followers", message.get("followers", ""))
             _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.FollowerRole", message.get("follow_role", ""))
             avatar_b64 = await self._get_image_base64(message.get("avatar_url"))
-            if avatar_b64:
-                _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.Avatar", avatar_b64)
+            _safe_update_state(f"{PLUGIN_ID}.state.message_{index}.Avatar", avatar_b64 or "")
 
     async def update_states_from_events(self, event, eventType: str) -> None:
         if eventType == "Like":
@@ -503,6 +532,12 @@ class TikTok_Client:
         """When the client disconnects from TikTok Live Chat."""
         g_log.info("Disconnected from TikTok Live Chat")
         self.set_status("Disconnected")
+
+    async def on_error(self, error: Exception) -> None:
+        """Capture runtime errors emitted by TikTokLiveClient while connected."""
+        detail = _format_tiktok_error(error)
+        self.last_error = detail
+        g_log.warning(f"TikTok client error: {detail}")
 
     async def on_live_end(self, event: LiveEndEvent) -> None:
         """When the livestream ends."""

@@ -362,9 +362,10 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 if not username:
                     self._send_json({"ok": False, "error": "Username is required"}, HTTPStatus.BAD_REQUEST)
                     return
-                if store.client.Username != username:
-                    if store.client.isalive:
-                        store.client.stop_TikTok_Thread()
+                channel_changed = store.client.Username != username
+                if store.client.isalive:
+                    store.client.stop_TikTok_Thread()
+                if channel_changed:
                     store.clear_events()
                     store.client.clear_session_states()
                 store.client.Username = username
