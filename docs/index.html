@@ -126,6 +126,69 @@
           </ol>
         </section>
 
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>Yayın Hedefleri (Live Goals)</h2>
+            <span class="badge">goal.*</span>
+          </div>
+          <div class="goals-list">
+            <div class="goal-row">
+              <div class="goal-meta">
+                <span>💎 Elmas Hedefi</span>
+                <strong id="goalDiamondsText">0 / 1000 (%0)</strong>
+              </div>
+              <div class="progress-track"><div id="goalDiamondsBar" class="progress-fill" style="width: 0%"></div></div>
+            </div>
+            <div class="goal-row">
+              <div class="goal-meta">
+                <span>👤 Takipçi Hedefi</span>
+                <strong id="goalFollowersText">0 / 5000 (%0)</strong>
+              </div>
+              <div class="progress-track"><div id="goalFollowersBar" class="progress-fill progress-cyan" style="width: 0%"></div></div>
+            </div>
+            <div class="goal-row">
+              <div class="goal-meta">
+                <span>❤️ Beğeni Hedefi</span>
+                <strong id="goalLikesText">0 / 10000 (%0)</strong>
+              </div>
+              <div class="progress-track"><div id="goalLikesBar" class="progress-fill progress-pink" style="width: 0%"></div></div>
+            </div>
+          </div>
+          <form id="goalsForm" class="goals-form">
+            <input id="goalDiamondsInput" type="number" min="1" placeholder="Elmas" value="1000" title="Elmas hedefi" />
+            <input id="goalFollowersInput" type="number" min="1" placeholder="Takipçi" value="5000" title="Takipçi hedefi" />
+            <input id="goalLikesInput" type="number" min="1" placeholder="Beğeni" value="10000" title="Beğeni hedefi" />
+            <button type="submit" class="btn btn-secondary">Hedefleri Güncelle</button>
+          </form>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>Oturum Lider Tablosu &amp; Ses / TTS</h2>
+            <span class="badge">session.Top*</span>
+          </div>
+          <div class="audio-controls">
+            <label class="toggle-chip"><input type="checkbox" id="ttsEnabledChk" /> Sohbet TTS</label>
+            <label class="toggle-chip"><input type="checkbox" id="ttsCmdOnlyChk" /> Sadece <code>!tts</code></label>
+            <label class="toggle-chip"><input type="checkbox" id="soundEnabledChk" /> Uyarı Sesi</label>
+            <input type="range" id="audioVolumeRange" min="0.1" max="1" step="0.1" value="0.6" title="Ses seviyesi" />
+          </div>
+          <div class="leaderboard-split">
+            <div>
+              <h3 class="sub-title">🏆 En Çok Elmas</h3>
+              <ol id="topGiftersList" class="top-list">
+                <li class="empty-state">Hediye bekleniyor...</li>
+              </ol>
+            </div>
+            <div>
+              <h3 class="sub-title">💬 En Çok Mesaj</h3>
+              <ol id="topChattersList" class="top-list">
+                <li class="empty-state">Mesaj bekleniyor...</li>
+              </ol>
+            </div>
+          </div>
+        </section>
+
         <section class="card panel panel-wide">
           <div class="panel-header">
             <h2>Canlı Event Akışı</h2>

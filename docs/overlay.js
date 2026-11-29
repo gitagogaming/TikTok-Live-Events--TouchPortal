@@ -2,8 +2,13 @@
   const params = new URLSearchParams(window.location.search);
   const hideSet = new Set((params.get("hide") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
   const customBackend = (params.get("backend") || localStorage.getItem("tiktoklive_backend_url") || "").replace(/\/+$/, "");
+  const ttsEnabled = params.get("tts") === "1";
+  const soundEnabled = params.get("sound") === "1";
 
   const statsBar = document.getElementById("statsBar");
+  const goalBarBox = document.getElementById("goalBarBox");
+  const ovGoalText = document.getElementById("ovGoalText");
+  const ovGoalFill = document.getElementById("ovGoalFill");
   const alertPopup = document.getElementById("alertPopup");
   const alertKind = document.getElementById("alertKind");
   const alertText = document.getElementById("alertText");
@@ -11,13 +16,15 @@
   const chatOverlay = document.getElementById("chatOverlay");
 
   if (hideSet.has("stats")) statsBar.classList.add("hidden");
-  if (hideSet.has("top")) topStrip.classList.add("hidden");
+  if (hideSet.has("goals")) goalBarBox.classList.add("hidden");
+  if (hideSet.has("top") && hideSet.has("leaderboard")) topStrip.classList.add("hidden");
   if (hideSet.has("chat")) chatOverlay.classList.add("hidden");
 
   let apiBase = customBackend || ".";
   let lastSeenEventKey = "";
   let alertTimer = null;
   let refreshTimer = null;
+  let audioCtx = null;
 
   function escapeHtml(text) {
     const div = document.createElement("div");
@@ -25,13 +32,48 @@
     return div.innerHTML;
   }
 
-  function showAlert(kind, text) {
+  function playBeep(isVip) {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = isVip ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(isVip ? 880 : 620, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(isVip ? 1320 : 840, audioCtx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.26);
+    } catch {
+      // ignore
+    }
+  }
+
+  function speak(text) {
+    if (!ttsEnabled || !text || typeof window.speechSynthesis === "undefined") return;
+    try {
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = "tr-TR";
+      window.speechSynthesis.speak(utt);
+    } catch {
+      // ignore
+    }
+  }
+
+  function showAlert(kind, text, isVip = false) {
     if (hideSet.has("alerts")) return;
     alertKind.textContent = kind;
     alertText.textContent = text;
+    alertPopup.classList.toggle("vip", isVip);
     alertPopup.classList.remove("hidden");
+    playBeep(isVip);
     clearTimeout(alertTimer);
-    alertTimer = setTimeout(() => alertPopup.classList.add("hidden"), 4500);
+    alertTimer = setTimeout(() => alertPopup.classList.add("hidden"), isVip ? 6500 : 4500);
   }
 
   function renderSnapshot(snap) {
@@ -39,16 +81,28 @@
     document.getElementById("ovLikes").textContent = snap.metrics?.likes ?? "0";
     document.getElementById("ovDiamonds").textContent = snap.metrics?.totalDiamonds ?? "0";
 
+    if (!hideSet.has("goals") && snap.goals?.diamonds) {
+      const d = snap.goals.diamonds;
+      ovGoalText.textContent = `${d.current} / ${d.target} (%${d.progress})`;
+      ovGoalFill.style.width = `${Math.min(100, Math.max(0, Number(d.progress || 0)))}%`;
+    }
+
+    const chips = [];
     if (!hideSet.has("top")) {
-      const top = (snap.topViewers || []).slice(0, 3);
-      if (top.length > 0) {
-        topStrip.classList.remove("hidden");
-        topStrip.innerHTML = top
-          .map((v) => `<span class="top-chip">#${escapeHtml(v.rank)} ${escapeHtml(v.name)} (${escapeHtml(v.coinsGiven)})</span>`)
-          .join("");
-      } else {
-        topStrip.classList.add("hidden");
-      }
+      (snap.topViewers || []).slice(0, 3).forEach((v) => {
+        chips.push(`<span class="top-chip">#${escapeHtml(v.rank)} ${escapeHtml(v.name)} (${escapeHtml(v.coinsGiven)})</span>`);
+      });
+    }
+    if (!hideSet.has("leaderboard")) {
+      (snap.leaderboard?.topGifters || []).slice(0, 2).forEach((g) => {
+        chips.push(`<span class="top-chip">🏆 ${escapeHtml(g.name)} (${escapeHtml(g.diamonds)} 💎)</span>`);
+      });
+    }
+    if (chips.length > 0) {
+      topStrip.classList.remove("hidden");
+      topStrip.innerHTML = chips.join("");
+    } else {
+      topStrip.classList.add("hidden");
     }
 
     if (!hideSet.has("chat")) {
@@ -71,8 +125,15 @@
       const key = `${latestEv.time}|${latestEv.kind}|${latestEv.user}|${latestEv.summary}`;
       if (key !== lastSeenEventKey) {
         lastSeenEventKey = key;
-        if (latestEv.kind !== "newComment") {
-          showAlert(latestEv.kind.replace(/^new/, ""), `${latestEv.user} ${latestEv.summary}`.trim());
+        if (latestEv.kind === "bigGift") {
+          showAlert("BIG GIFT", `${latestEv.user} ${latestEv.summary}`.trim(), true);
+        } else if (latestEv.kind !== "newComment") {
+          showAlert(latestEv.kind.replace(/^new/, ""), `${latestEv.user} ${latestEv.summary}`.trim(), false);
+        }
+        if (latestEv.kind === "chatCommand" && latestEv.summary.toLowerCase().startsWith("!tts ")) {
+          speak(`${latestEv.user} diyor ki: ${latestEv.summary.slice(5)}`);
+        } else if (latestEv.kind === "newComment" || latestEv.kind === "newQuestion") {
+          speak(`${latestEv.user}: ${latestEv.summary}`);
         }
       }
     }
@@ -109,10 +170,12 @@
     if (!connected) {
       if (params.get("demo") === "1") {
         renderSnapshot({
-          metrics: { viewers: "128", likes: "3450", totalDiamonds: "45" },
+          metrics: { viewers: "128", likes: "3450", totalDiamonds: "450" },
+          goals: { diamonds: { current: 450, target: 1000, progress: 45 } },
+          leaderboard: { topGifters: [{ name: "ZeynepTR", diamonds: 450 }] },
           topViewers: [{ rank: 1, name: "ZeynepTR", coinsGiven: "1450" }],
           messages: [{ username: "AyseLive", message: "OBS Overlay aktif!" }],
-          events: [{ time: "00:00:00", kind: "newGift", user: "ZeynepTR", summary: "5x Rose" }],
+          events: [{ time: "00:00:00", kind: "bigGift", user: "ZeynepTR", summary: "1x Lion (450 💎)" }],
         });
       }
       return;

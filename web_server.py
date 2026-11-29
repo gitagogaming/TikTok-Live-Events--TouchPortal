@@ -65,6 +65,10 @@ class DashboardStore:
                 "rankingUpdate",
                 "micBattleStart",
                 "micBattleUpdate",
+                "chatCommand",
+                "bigGift",
+                "introMessage",
+                "liveEnded",
             }:
                 event_record = self._build_event_record(short_key, now_ts)
                 self.recent_events.appendleft(event_record)
@@ -107,6 +111,20 @@ class DashboardStore:
             h1 = self.states.get(f"{PLUGIN_ID}.state.micBattle.Host1.Points", "0")
             h2 = self.states.get(f"{PLUGIN_ID}.state.micBattle.Host2.Points", "0")
             summary = f"{self.states.get(f'{PLUGIN_ID}.state.micBattle.Status', '')} ({h1} vs {h2})"
+        elif event_key == "chatCommand":
+            name = self.states.get(f"{PLUGIN_ID}.state.chatCommand.User", "")
+            cmd = self.states.get(f"{PLUGIN_ID}.state.chatCommand.Command", "")
+            args = self.states.get(f"{PLUGIN_ID}.state.chatCommand.Args", "")
+            summary = f"!{cmd} {args}".strip()
+        elif event_key == "bigGift":
+            name = self.states.get(f"{PLUGIN_ID}.state.bigGift.Name", "")
+            summary = f"{self.states.get(f'{PLUGIN_ID}.state.bigGift.TotalGifts', '1')}x {self.states.get(f'{PLUGIN_ID}.state.bigGift.GiftName', 'Gift')} ({self.states.get(f'{PLUGIN_ID}.state.bigGift.TotalDiamonds', '0')} 💎)"
+        elif event_key == "introMessage":
+            name = self.states.get(f"{PLUGIN_ID}.state.introMessage.Title", "Stream Intro")
+            summary = self.states.get(f"{PLUGIN_ID}.state.introMessage.Content", "")
+        elif event_key == "liveEnded":
+            name = self.client.Username or "Stream"
+            summary = "Live stream ended"
 
         return {
             "kind": event_key,
@@ -173,6 +191,22 @@ class DashboardStore:
                     "coinsGiven": coins,
                 })
 
+        goals_cfg = getattr(self.client, "goals", {"Diamonds": 1000, "Followers": 5000, "Likes": 10000})
+        cur_diamonds = getattr(self.client, "total_diamonds", 0)
+        cur_followers = getattr(self.client, "current_followers", 0)
+        cur_likes = getattr(self.client, "current_likes", 0)
+
+        def _goal_entry(gtype: str, current_val: int) -> Dict[str, Any]:
+            target_val = max(1, int(goals_cfg.get(gtype, 1000) or 1000))
+            progress_val = min(100, int((max(0, current_val) / target_val) * 100))
+            return {"current": current_val, "target": target_val, "progress": progress_val}
+
+        leaderboard = (
+            self.client.get_leaderboard()
+            if hasattr(self.client, "get_leaderboard")
+            else {"topGifters": [], "topChatters": []}
+        )
+
         return {
             "status": states_copy.get(f"{PLUGIN_ID}.state.plugin_status", "Disconnected"),
             "username": self.client.Username or "",
@@ -187,6 +221,12 @@ class DashboardStore:
                 "commentsPerMin": states_copy.get(f"{PLUGIN_ID}.state.session.CommentsPerMin", "0") or "0",
                 "likesPerMin": states_copy.get(f"{PLUGIN_ID}.state.session.LikesPerMin", "0") or "0",
             },
+            "goals": {
+                "diamonds": _goal_entry("Diamonds", cur_diamonds),
+                "followers": _goal_entry("Followers", cur_followers),
+                "likes": _goal_entry("Likes", cur_likes),
+            },
+            "leaderboard": leaderboard,
             "messages": messages,
             "topViewers": top_viewers,
             "events": events_copy,
@@ -217,7 +257,8 @@ def run_demo_burst(client: plugin_main.TikTok_Client) -> None:
         sample_comments = [
             "Yayin harika gidiyor!",
             "Selamlar herkese 👋",
-            "TouchPortal baglantisi cok akici!",
+            "!tts TouchPortal baglantisi cok akici!",
+            "!sahne oyun sahnesine gecelim",
             "Hediyeler geliyor 🚀",
         ]
         await client.on_join(
@@ -250,7 +291,11 @@ def run_demo_burst(client: plugin_main.TikTok_Client) -> None:
                     id=5655,
                     count=random.choice([1, 5, 10]),
                     repeat_end=1,
-                    info=types.SimpleNamespace(type=1, name=random.choice(["Rose", "GG", "TikTok"]), diamond_count=1),
+                    info=types.SimpleNamespace(
+                        type=1,
+                        name=random.choice(["Rose", "GG", "Lion"]),
+                        diamond_count=random.choice([1, 5, 100]),
+                    ),
                 ),
             )
         )
@@ -386,6 +431,21 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
             if path == "/api/clear":
                 store.clear_events()
                 store.client.clear_session_states()
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/goals":
+                updated = False
+                for g_key, g_name in (("diamonds", "Diamonds"), ("followers", "Followers"), ("likes", "Likes")):
+                    if g_key in body:
+                        try:
+                            store.client.set_goal(g_name, int(body[g_key]))
+                            updated = True
+                        except (TypeError, ValueError):
+                            pass
+                if not updated:
+                    self._send_json({"ok": False, "error": "Provide diamonds, followers, or likes target"}, HTTPStatus.BAD_REQUEST)
+                    return
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
                 return
 

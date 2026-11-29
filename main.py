@@ -35,6 +35,7 @@ from TikTokLive.types.events import (
     EnvelopeEvent,
     FollowEvent,
     GiftEvent,
+    IntroMessageEvent,
     JoinEvent,
     LikeEvent,
     LiveEndEvent,
@@ -140,6 +141,18 @@ class TikTok_Client:
         self.prev_viewer_count: int = 0
         self.last_error: str = ""
         self.total_diamonds: int = 0
+        self.current_followers: int = 0
+        self.current_likes: int = 0
+        self.big_gift_threshold: int = 100
+        self.command_cooldown: float = 3.0
+        self.goals: Dict[str, int] = {
+            "Diamonds": 1000,
+            "Followers": 5000,
+            "Likes": 10000,
+        }
+        self.session_gifters: Dict[str, int] = {}
+        self.session_chatters: Dict[str, int] = {}
+        self._command_last_used: Dict[str, float] = {}
         self._comment_times: deque = deque()
         self._like_times: deque = deque()
         self.last_5_messages = deque(maxlen=5)
@@ -147,6 +160,71 @@ class TikTok_Client:
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
+
+    def _compute_progress(self, current: int, target: int) -> int:
+        if target <= 0:
+            return 0
+        return min(100, int((max(0, current) / target) * 100))
+
+    def _update_goal_progress(self) -> None:
+        _safe_update_state(
+            f"{PLUGIN_ID}.state.goal.DiamondsProgress",
+            self._compute_progress(self.total_diamonds, self.goals["Diamonds"]),
+        )
+        _safe_update_state(
+            f"{PLUGIN_ID}.state.goal.FollowersProgress",
+            self._compute_progress(self.current_followers, self.goals["Followers"]),
+        )
+        _safe_update_state(
+            f"{PLUGIN_ID}.state.goal.LikesProgress",
+            self._compute_progress(self.current_likes, self.goals["Likes"]),
+        )
+
+    def set_goal(self, goal_type: str, target: int) -> None:
+        normalized = (goal_type or "").strip().capitalize()
+        if normalized not in self.goals:
+            return
+        safe_target = max(1, int(target or 1))
+        self.goals[normalized] = safe_target
+        _safe_update_state(f"{PLUGIN_ID}.state.goal.{normalized}Target", safe_target)
+        self._update_goal_progress()
+
+    def reset_leaderboard(self) -> None:
+        self.session_gifters.clear()
+        self.session_chatters.clear()
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopGifter", "")
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopGifterDiamonds", "0")
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopChatter", "")
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopChatterCount", "0")
+
+    def get_leaderboard(self) -> Dict[str, List[Dict[str, object]]]:
+        top_gifters = [
+            {"name": name, "diamonds": diamonds}
+            for name, diamonds in sorted(self.session_gifters.items(), key=lambda x: x[1], reverse=True)[:5]
+        ]
+        top_chatters = [
+            {"name": name, "messages": count}
+            for name, count in sorted(self.session_chatters.items(), key=lambda x: x[1], reverse=True)[:5]
+        ]
+        return {"topGifters": top_gifters, "topChatters": top_chatters}
+
+    def _record_gifter(self, user, diamonds: int) -> None:
+        if diamonds <= 0:
+            return
+        name = getattr(user, "nickname", "") if user else ""
+        name = name or str(getattr(user, "user_id", "") if user else "Anonim")
+        self.session_gifters[name] = self.session_gifters.get(name, 0) + diamonds
+        top_name, top_val = max(self.session_gifters.items(), key=lambda x: x[1])
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopGifter", top_name)
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopGifterDiamonds", top_val)
+
+    def _record_chatter(self, user) -> None:
+        name = getattr(user, "nickname", "") if user else ""
+        name = name or str(getattr(user, "user_id", "") if user else "Anonim")
+        self.session_chatters[name] = self.session_chatters.get(name, 0) + 1
+        top_name, top_val = max(self.session_chatters.items(), key=lambda x: x[1])
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopChatter", top_name)
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TopChatterCount", top_val)
 
     def _prune_and_sum_rate(self, bucket: deque) -> int:
         cutoff = time.monotonic() - 60.0
@@ -165,13 +243,19 @@ class TikTok_Client:
     def _add_diamonds(self, diamonds: int) -> None:
         self.total_diamonds += max(0, int(diamonds or 0))
         _safe_update_state(f"{PLUGIN_ID}.state.session.TotalDiamonds", self.total_diamonds)
+        self._update_goal_progress()
 
     def clear_session_states(self) -> None:
         self.last_5_messages.clear()
         self.last_error = ""
         self.total_diamonds = 0
+        self.current_followers = 0
+        self.current_likes = 0
         self._comment_times.clear()
         self._like_times.clear()
+        self._command_last_used.clear()
+        self.reset_leaderboard()
+        self._update_goal_progress()
         for key in ("viewer_count", "like_count", "follower_count", "ShareURL"):
             _safe_update_state(f"{PLUGIN_ID}.state.{key}", "")
         for key in ("session.TotalDiamonds", "session.CommentsPerMin", "session.LikesPerMin"):
@@ -208,6 +292,7 @@ class TikTok_Client:
         self.tiktok.add_listener("connect", self.on_connect)
         self.tiktok.add_listener("disconnect", self.on_disconnect)
         self.tiktok.add_listener("live_end", self.on_live_end)
+        self.tiktok.add_listener("intro_message", self.on_intro_message)
         self.tiktok.add_listener("error", self.on_error)
         g_log.info("Starting TikTok Live Chat")
         return self.tiktok
@@ -386,7 +471,14 @@ class TikTok_Client:
         if eventType == "Like":
             likes_val = getattr(event, "likes", 1) or 1
             self._record_like_rate(int(likes_val))
-            _safe_update_state(f"{PLUGIN_ID}.state.like_count", getattr(event, "total_likes", ""))
+            total_likes_val = getattr(event, "total_likes", "")
+            try:
+                if str(total_likes_val).strip() != "":
+                    self.current_likes = max(self.current_likes, int(total_likes_val))
+            except (TypeError, ValueError):
+                pass
+            _safe_update_state(f"{PLUGIN_ID}.state.like_count", total_likes_val)
+            self._update_goal_progress()
             _safe_update_state(f"{PLUGIN_ID}.state.newLike.TimesLiked", likes_val)
             await self.update_userStates(getattr(event, "user", None), "newLike")
             self.trigger_bool_event("newLike")
@@ -396,22 +488,37 @@ class TikTok_Client:
             gift_info = getattr(gift, "info", None) if gift else None
             count_val = int((getattr(gift, "count", 1) if gift else 1) or 1)
             diamond_val = int((getattr(gift_info, "diamond_count", 0) if gift_info else 0) or 0)
-            self._add_diamonds(count_val * diamond_val)
-            _safe_update_state(f"{PLUGIN_ID}.state.newGift.GiftID", getattr(gift, "id", "") if gift else "")
+            total_gift_diamonds = count_val * diamond_val
+            user = getattr(event, "user", None)
+            self._record_gifter(user, total_gift_diamonds)
+            self._add_diamonds(total_gift_diamonds)
+            gift_id = getattr(gift, "id", "") if gift else ""
+            gift_name = getattr(gift_info, "name", "") if gift_info else ""
+            _safe_update_state(f"{PLUGIN_ID}.state.newGift.GiftID", gift_id)
             _safe_update_state(f"{PLUGIN_ID}.state.newGift.TotalGifts", count_val)
-            _safe_update_state(
-                f"{PLUGIN_ID}.state.newGift.GiftName",
-                getattr(gift_info, "name", "") if gift_info else "",
-            )
-            _safe_update_state(
-                f"{PLUGIN_ID}.state.newGift.DiamondCount",
-                diamond_val,
-            )
-            await self.update_userStates(getattr(event, "user", None), "newGift")
+            _safe_update_state(f"{PLUGIN_ID}.state.newGift.GiftName", gift_name)
+            _safe_update_state(f"{PLUGIN_ID}.state.newGift.DiamondCount", diamond_val)
+            await self.update_userStates(user, "newGift")
             self.trigger_bool_event("newGift")
 
+            if total_gift_diamonds >= self.big_gift_threshold:
+                _safe_update_state(f"{PLUGIN_ID}.state.bigGift.GiftID", gift_id)
+                _safe_update_state(f"{PLUGIN_ID}.state.bigGift.GiftName", gift_name)
+                _safe_update_state(f"{PLUGIN_ID}.state.bigGift.TotalGifts", count_val)
+                _safe_update_state(f"{PLUGIN_ID}.state.bigGift.DiamondCount", diamond_val)
+                _safe_update_state(f"{PLUGIN_ID}.state.bigGift.TotalDiamonds", total_gift_diamonds)
+                await self.update_userStates(user, "bigGift")
+                self.trigger_bool_event("bigGift")
+
         elif eventType == "Follower":
-            _safe_update_state(f"{PLUGIN_ID}.state.follower_count", getattr(event, "total_followers", ""))
+            total_followers_val = getattr(event, "total_followers", "")
+            try:
+                if str(total_followers_val).strip() != "":
+                    self.current_followers = max(self.current_followers, int(total_followers_val))
+            except (TypeError, ValueError):
+                pass
+            _safe_update_state(f"{PLUGIN_ID}.state.follower_count", total_followers_val)
+            self._update_goal_progress()
             await self.update_userStates(getattr(event, "user", None), "newFollower")
             self.trigger_bool_event("newFollower")
 
@@ -433,9 +540,33 @@ class TikTok_Client:
 
         elif eventType == "Comment":
             self._record_comment_rate()
-            _safe_update_state(f"{PLUGIN_ID}.state.newComment.Message", getattr(event, "comment", ""))
-            await self.update_userStates(getattr(event, "user", None), "newComment")
+            user = getattr(event, "user", None)
+            self._record_chatter(user)
+            comment_text = getattr(event, "comment", "") or ""
+            _safe_update_state(f"{PLUGIN_ID}.state.newComment.Message", comment_text)
+            await self.update_userStates(user, "newComment")
             self.trigger_bool_event("newComment")
+
+            stripped = comment_text.strip()
+            if stripped.startswith("!") and len(stripped) > 1:
+                parts = stripped[1:].split(None, 1)
+                cmd_name = parts[0].lower()
+                cmd_args = parts[1] if len(parts) > 1 else ""
+                now = time.monotonic()
+                last_used = self._command_last_used.get(cmd_name, 0.0)
+                if now - last_used >= self.command_cooldown:
+                    self._command_last_used[cmd_name] = now
+                    _safe_update_state(f"{PLUGIN_ID}.state.chatCommand.Command", cmd_name)
+                    _safe_update_state(f"{PLUGIN_ID}.state.chatCommand.Args", cmd_args)
+                    _safe_update_state(
+                        f"{PLUGIN_ID}.state.chatCommand.User",
+                        getattr(user, "nickname", "") if user else "",
+                    )
+                    _safe_update_state(
+                        f"{PLUGIN_ID}.state.chatCommand.UserID",
+                        getattr(user, "user_id", "") if user else "",
+                    )
+                    self.trigger_bool_event("chatCommand")
 
         elif eventType == "Envelope":
             box_data = getattr(event, "treasure_box_data", None)
@@ -545,11 +676,21 @@ class TikTok_Client:
         self.startup = False
         self._stop_event.set()
         self.set_status("Stream Ended")
+        self.trigger_bool_event("liveEnded")
         if self.tiktok:
             try:
                 self.tiktok.stop()
             except Exception as e:
                 g_log.debug(f"Error stopping client on live_end: {e}")
+
+    async def on_intro_message(self, event: IntroMessageEvent) -> None:
+        """When stream intro message arrives."""
+        title = getattr(event, "title", "") or ""
+        content = getattr(event, "content", "") or ""
+        g_log.debug(f"Intro message: {title} - {content}")
+        _safe_update_state(f"{PLUGIN_ID}.state.introMessage.Title", title)
+        _safe_update_state(f"{PLUGIN_ID}.state.introMessage.Content", content)
+        self.trigger_bool_event("introMessage")
 
     async def on_comment(self, event: CommentEvent) -> None:
         """Called when a comment is received."""
@@ -709,6 +850,22 @@ class TikTok_Client:
                 )
             elif kind == "Share":
                 await self.on_share(types.SimpleNamespace(user=test_user))
+            elif kind == "Command":
+                await self.on_comment(
+                    types.SimpleNamespace(user=test_user, comment="!tts Merhaba TouchPortal!")
+                )
+            elif kind == "BigGift":
+                await self.on_gift(
+                    types.SimpleNamespace(
+                        user=test_user,
+                        gift=types.SimpleNamespace(
+                            id=5879,
+                            count=1,
+                            repeat_end=1,
+                            info=types.SimpleNamespace(type=1, name="Lion", diamond_count=max(100, self.big_gift_threshold)),
+                        ),
+                    )
+                )
             else:
                 await self.on_comment(
                     types.SimpleNamespace(user=test_user, comment="TouchPortal test mesaji!")
@@ -718,6 +875,36 @@ class TikTok_Client:
 
 
 tk = TikTok_Client()
+_embedded_web_server = None
+_embedded_web_port: Optional[int] = None
+
+
+def start_embedded_web_dashboard(port: int = 8080) -> None:
+    global _embedded_web_server, _embedded_web_port
+    if _embedded_web_server is not None:
+        return
+    try:
+        from web_server import start_web_server
+
+        srv, _ = start_web_server(host="0.0.0.0", port=port, client=tk)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        _embedded_web_server = srv
+        _embedded_web_port = port
+        g_log.info(f"Web Dashboard listening on http://0.0.0.0:{port}")
+    except Exception as e:
+        g_log.warning(f"Failed to start Web Dashboard on port {port}: {e}")
+
+
+def stop_embedded_web_dashboard() -> None:
+    global _embedded_web_server, _embedded_web_port
+    if _embedded_web_server is not None:
+        try:
+            _embedded_web_server.shutdown()
+            _embedded_web_server.server_close()
+        except Exception:
+            pass
+        _embedded_web_server = None
+        _embedded_web_port = None
 
 
 def handleSettings(settings, on_connect: bool = False) -> None:
@@ -727,6 +914,27 @@ def handleSettings(settings, on_connect: bool = False) -> None:
 
     new_username = (parsed.get("TikTok Username") or "").strip()
     auto_connect = str(parsed.get("Auto Connect", "False")).strip().lower() == "true"
+
+    if "Big Gift Diamond Threshold" in parsed:
+        try:
+            tk.big_gift_threshold = max(1, int(parsed.get("Big Gift Diamond Threshold") or 100))
+        except (TypeError, ValueError):
+            pass
+
+    if "Chat Command Cooldown (sec)" in parsed:
+        try:
+            tk.command_cooldown = max(0.0, float(parsed.get("Chat Command Cooldown (sec)") or 3))
+        except (TypeError, ValueError):
+            pass
+
+    enable_web = str(parsed.get("Enable Web Dashboard", "False")).strip().lower() == "true"
+    try:
+        web_port = int(parsed.get("Web Dashboard Port") or 8080)
+    except (TypeError, ValueError):
+        web_port = 8080
+
+    if enable_web:
+        start_embedded_web_dashboard(web_port)
 
     username_changed = new_username != (tk.Username or "")
     tk.Username = new_username
@@ -830,6 +1038,18 @@ def onAction(data):
         event_choice = (action_data[0].get("value") if action_data else None) or "Comment"
         tk.trigger_test_event(event_choice)
 
+    elif action_id == f"{PLUGIN_ID}.act.SetGoal":
+        if len(action_data) >= 2:
+            g_type = action_data[0].get("value") or "Diamonds"
+            try:
+                g_target = int(action_data[1].get("value") or 1000)
+                tk.set_goal(g_type, g_target)
+            except (TypeError, ValueError):
+                pass
+
+    elif action_id == f"{PLUGIN_ID}.act.ResetLeaderboard":
+        tk.reset_leaderboard()
+
 
 # Shutdown handler
 @TPClient.on(TP.TYPES.onShutdown)
@@ -907,16 +1127,8 @@ def main() -> int:
 
     g_log.info(f"Starting {TP_PLUGIN_INFO['name']} v{__version__} on {sys.platform}.")
 
-    web_srv = None
     if opts.web:
-        try:
-            from web_server import start_web_server
-
-            web_srv, _ = start_web_server(host="0.0.0.0", port=opts.web_port, client=tk)
-            threading.Thread(target=web_srv.serve_forever, daemon=True).start()
-            g_log.info(f"Web Dashboard listening on http://0.0.0.0:{opts.web_port}")
-        except Exception as e:
-            g_log.warning(f"Failed to start Web Dashboard: {e}")
+        start_embedded_web_dashboard(opts.web_port)
 
     try:
         TPClient.connect()
@@ -930,12 +1142,7 @@ def main() -> int:
         ret = -1
     finally:
         tk.stop_TikTok_Thread()
-        if web_srv is not None:
-            try:
-                web_srv.shutdown()
-                web_srv.server_close()
-            except Exception:
-                pass
+        stop_embedded_web_dashboard()
         TPClient.disconnect()
 
     g_log.info(f"{TP_PLUGIN_INFO['name']} stopped.")
