@@ -257,6 +257,47 @@ input:focus, select:focus {
   margin-bottom: 16px;
   font-size: 0.9rem;
   line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notice-error {
+  background: rgba(217, 83, 79, 0.14);
+  border-color: rgba(217, 83, 79, 0.45);
+  color: #ffb4b2;
+}
+
+.backend-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backend-form input[type="url"] {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  flex: 1;
+  min-width: 240px;
+}
+
+.chat-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chat-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .hidden {

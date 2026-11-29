@@ -135,6 +135,10 @@ class DashboardStore:
             if q in self._subscribers:
                 self._subscribers.remove(q)
 
+    def clear_events(self) -> None:
+        with self._lock:
+            self.recent_events.clear()
+
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
             states_copy = dict(self.states)
@@ -152,6 +156,7 @@ class DashboardStore:
                     "message": text,
                     "followers": states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.Followers", ""),
                     "followerRole": states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.FollowerRole", ""),
+                    "avatar": states_copy.get(f"{PLUGIN_ID}.state.message_{idx}.Avatar", ""),
                 })
 
         top_viewers = []
@@ -170,6 +175,7 @@ class DashboardStore:
             "status": states_copy.get(f"{PLUGIN_ID}.state.plugin_status", "Disconnected"),
             "username": self.client.Username or "",
             "isAlive": bool(self.client.isalive),
+            "lastError": getattr(self.client, "last_error", ""),
             "metrics": {
                 "viewers": states_copy.get(f"{PLUGIN_ID}.state.viewer_count", "0") or "0",
                 "likes": states_copy.get(f"{PLUGIN_ID}.state.like_count", "0") or "0",
@@ -324,8 +330,11 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 if not username:
                     self._send_json({"ok": False, "error": "Username is required"}, HTTPStatus.BAD_REQUEST)
                     return
-                if store.client.isalive and store.client.Username != username:
-                    store.client.stop_TikTok_Thread()
+                if store.client.Username != username:
+                    if store.client.isalive:
+                        store.client.stop_TikTok_Thread()
+                    store.clear_events()
+                    store.client.clear_session_states()
                 store.client.Username = username
                 store.client.start_thread()
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
