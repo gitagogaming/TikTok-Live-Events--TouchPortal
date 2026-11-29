@@ -1,4 +1,4 @@
-__version__ = 107
+__version__ = 108
 PLUGIN_ID = "gitago.TikTokLive"
 PLUGIN_NAME = "TikTokLive"
 PLUGIN_FOLDER = "TikTokLive"
@@ -59,6 +59,41 @@ TP_PLUGIN_SETTINGS = {
         'name': "Chat Command Cooldown (sec)",
         'type': "text",
         'default': "3",
+        'readOnly': False,
+        'value': None
+    },
+    'BlockedWords': {
+        'name': "Blocked Words (comma-separated)",
+        'type': "text",
+        'default': "",
+        'readOnly': False,
+        'value': None
+    },
+    'BlockLinks': {
+        'name': "Block Links in Chat & TTS",
+        'type': "text",
+        'default': "False",
+        'readOnly': False,
+        'value': None
+    },
+    'OBSWebSocketURL': {
+        'name': "OBS WebSocket URL",
+        'type': "text",
+        'default': "ws://127.0.0.1:4455",
+        'readOnly': False,
+        'value': None
+    },
+    'OBSWebSocketPassword': {
+        'name': "OBS WebSocket Password",
+        'type': "text",
+        'default': "",
+        'readOnly': False,
+        'value': None
+    },
+    'OBSAutoConnect': {
+        'name': "OBS Auto Connect",
+        'type': "text",
+        'default': "False",
         'readOnly': False,
         'value': None
     },
@@ -162,6 +197,22 @@ TP_PLUGIN_CATEGORIES = {
     "Stream Lifecycle": {
         'id': PLUGIN_ID + ".streamLifecycle",
         'name': "TikTokLive Stream Intro & End",
+    },
+    "Chat Poll": {
+        'id': PLUGIN_ID + ".poll",
+        'name': "TikTokLive Chat Poll",
+    },
+    "Giveaway": {
+        'id': PLUGIN_ID + ".giveaway",
+        'name': "TikTokLive Giveaway",
+    },
+    "Moderation": {
+        'id': PLUGIN_ID + ".moderation",
+        'name': "TikTokLive Moderation",
+    },
+    "OBS Studio": {
+        'id': PLUGIN_ID + ".obs",
+        'name': "TikTokLive OBS WebSocket",
     },
 }
 
@@ -267,6 +318,132 @@ TP_PLUGIN_ACTIONS = {
         'tryInline': True,
         "description": "Reset accumulated session top gifters and top chatters leaderboard",
         'format': "Reset TikTok session leaderboard",
+    },
+    'StartPoll': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".act.StartPoll",
+        'name': "TikTok | Start Chat Poll",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Start a 2-option live chat poll (!1 / !2)",
+        'format': "Start poll $[1] with options $[2] and $[3]",
+        'data': {
+            'Question': {
+                'id': PLUGIN_ID + ".act.StartPoll.question",
+                'type': "text",
+                'label': "Question",
+                'default': "Next Game?"
+            },
+            'Option1': {
+                'id': PLUGIN_ID + ".act.StartPoll.opt1",
+                'type': "text",
+                'label': "Option 1",
+                'default': "Option 1"
+            },
+            'Option2': {
+                'id': PLUGIN_ID + ".act.StartPoll.opt2",
+                'type': "text",
+                'label': "Option 2",
+                'default': "Option 2"
+            }
+        }
+    },
+    'StopPoll': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".act.StopPoll",
+        'name': "TikTok | Stop Chat Poll",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Stop the active live chat poll",
+        'format': "Stop active TikTok chat poll",
+    },
+    'StartGiveaway': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".act.StartGiveaway",
+        'name': "TikTok | Start Giveaway",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Start a live giveaway using a chat keyword",
+        'format': "Start giveaway with keyword $[1]",
+        'data': {
+            'Keyword': {
+                'id': PLUGIN_ID + ".act.StartGiveaway.keyword",
+                'type': "text",
+                'label': "Keyword",
+                'default': "!katil"
+            }
+        }
+    },
+    'DrawGiveaway': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".act.DrawGiveaway",
+        'name': "TikTok | Draw Giveaway Winner",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Pick a random winner from giveaway entrants",
+        'format': "Draw a random giveaway winner",
+    },
+    'StopGiveaway': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".act.StopGiveaway",
+        'name': "TikTok | Stop Giveaway",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Stop the active giveaway and clear entries",
+        'format': "Stop active giveaway",
+    },
+    'OBSSwitchScene': {
+        'category': "OBS Studio",
+        'id': PLUGIN_ID + ".act.OBSSwitchScene",
+        'name': "TikTok | OBS Switch Scene",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Switch active OBS Studio program scene via WebSocket v5",
+        'format': "Switch OBS scene to $[1]",
+        'data': {
+            'SceneName': {
+                'id': PLUGIN_ID + ".act.OBSSwitchScene.scene",
+                'type': "text",
+                'label': "Scene Name",
+                'default': "Main"
+            }
+        }
+    },
+    'OBSToggleSource': {
+        'category': "OBS Studio",
+        'id': PLUGIN_ID + ".act.OBSToggleSource",
+        'name': "TikTok | OBS Trigger Source",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Show an OBS source temporarily (seconds) or permanently (0)",
+        'format': "Show OBS source $[2] in scene $[1] for $[3] sec",
+        'data': {
+            'SceneName': {
+                'id': PLUGIN_ID + ".act.OBSToggleSource.scene",
+                'type': "text",
+                'label': "Scene Name",
+                'default': "Main"
+            },
+            'SourceName': {
+                'id': PLUGIN_ID + ".act.OBSToggleSource.source",
+                'type': "text",
+                'label': "Source Name",
+                'default': "GiftAlert"
+            },
+            'Duration': {
+                'id': PLUGIN_ID + ".act.OBSToggleSource.duration",
+                'type': "text",
+                'label': "Duration (sec)",
+                'default': "5"
+            }
+        }
     },
 }
 
@@ -501,6 +678,128 @@ TP_PLUGIN_STATES = {
         'id': PLUGIN_ID + ".state.liveEnded",
         'desc': "TikTok | Live Stream Ended",
         'default': ""
+    },
+
+    # Chat Poll
+    'Poll Update Trigger': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.pollUpdate",
+        'desc': "TikTok | Chat Poll Updated",
+        'default': ""
+    },
+    'Poll Active': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Active",
+        'desc': "TikTok | Poll: Active",
+        'default': "False"
+    },
+    'Poll Question': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Question",
+        'desc': "TikTok | Poll: Question",
+        'default': ""
+    },
+    'Poll Option 1': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Option1",
+        'desc': "TikTok | Poll: Option 1",
+        'default': ""
+    },
+    'Poll Option 1 Votes': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Option1Votes",
+        'desc': "TikTok | Poll: Option 1 Votes",
+        'default': "0"
+    },
+    'Poll Option 1 Pct': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Option1Pct",
+        'desc': "TikTok | Poll: Option 1 (%)",
+        'default': "0"
+    },
+    'Poll Option 2': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Option2",
+        'desc': "TikTok | Poll: Option 2",
+        'default': ""
+    },
+    'Poll Option 2 Votes': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Option2Votes",
+        'desc': "TikTok | Poll: Option 2 Votes",
+        'default': "0"
+    },
+    'Poll Option 2 Pct': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Option2Pct",
+        'desc': "TikTok | Poll: Option 2 (%)",
+        'default': "0"
+    },
+    'Poll Total Votes': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.TotalVotes",
+        'desc': "TikTok | Poll: Total Votes",
+        'default': "0"
+    },
+    'Poll Winner': {
+        'category': "Chat Poll",
+        'id': PLUGIN_ID + ".state.poll.Winner",
+        'desc': "TikTok | Poll: Leading / Winner",
+        'default': ""
+    },
+
+    # Giveaway
+    'Giveaway Winner Trigger': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".state.giveawayWinner",
+        'desc': "TikTok | Giveaway Winner Drawn",
+        'default': ""
+    },
+    'Giveaway Active': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".state.giveaway.Active",
+        'desc': "TikTok | Giveaway: Active",
+        'default': "False"
+    },
+    'Giveaway Keyword': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".state.giveaway.Keyword",
+        'desc': "TikTok | Giveaway: Keyword",
+        'default': "!katil"
+    },
+    'Giveaway Entries Count': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".state.giveaway.EntriesCount",
+        'desc': "TikTok | Giveaway: Entries Count",
+        'default': "0"
+    },
+    'Giveaway Winner': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".state.giveaway.Winner",
+        'desc': "TikTok | Giveaway: Winner Name",
+        'default': ""
+    },
+    'Giveaway Winner UserID': {
+        'category': "Giveaway",
+        'id': PLUGIN_ID + ".state.giveaway.WinnerUserID",
+        'desc': "TikTok | Giveaway: Winner UserID",
+        'default': ""
+    },
+
+    # Moderation
+    'Moderation Filtered Count': {
+        'category': "Moderation",
+        'id': PLUGIN_ID + ".state.moderation.FilteredCount",
+        'desc': "TikTok | Moderation: Filtered Messages",
+        'default': "0"
+    },
+
+    # OBS Studio
+    'OBS Connected': {
+        'category': "OBS Studio",
+        'id': PLUGIN_ID + ".state.obs.Connected",
+        'desc': "TikTok | OBS WebSocket Connected",
+        'default': "False"
     },
 
     # Like Extras
@@ -939,5 +1238,25 @@ TP_PLUGIN_EVENTS = {
         'valueType': "choice",
         'valueChoices': ['True'],
         'valueStateId': PLUGIN_ID + ".state.liveEnded",
+    },
+    "18": {
+        'id': PLUGIN_ID + ".event.pollUpdate",
+        'name': "TikTok | Chat Poll Updated",
+        'category': "Chat Poll",
+        'format': "When the chat poll updates $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.pollUpdate",
+    },
+    "19": {
+        'id': PLUGIN_ID + ".event.giveawayWinner",
+        'name': "TikTok | Giveaway Winner Drawn",
+        'category': "Giveaway",
+        'format': "When a giveaway winner is drawn $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.giveawayWinner",
     },
 }

@@ -394,6 +394,34 @@ input:focus, select:focus {
   color: var(--muted);
 }
 
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
+.stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stack-form input[type="text"],
+.stack-form input[type="password"],
+.audio-controls select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.88rem;
+}
+
+.inline-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .metrics-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

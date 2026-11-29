@@ -81,6 +81,37 @@ html, body {
   transition: width 0.35s ease;
 }
 
+.poll-pink {
+  background: linear-gradient(90deg, #fe2c55, #ff7eb3);
+}
+
+.poll-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+
+.poll-mini > div:nth-child(odd) {
+  display: flex;
+  justify-content: space-between;
+}
+
+body.theme-neon .stats-pill,
+body.theme-neon .goal-card,
+body.theme-neon .chat-bubble {
+  border-color: rgba(37, 244, 238, 0.55);
+  box-shadow: 0 0 18px rgba(37, 244, 238, 0.2);
+}
+
+body.theme-minimal .stats-pill,
+body.theme-minimal .goal-card,
+body.theme-minimal .chat-bubble {
+  background: rgba(0, 0, 0, 0.55);
+  border-color: transparent;
+  backdrop-filter: none;
+}
+
 .alert-tag {
   background: rgba(0, 0, 0, 0.45);
   border-radius: 999px;

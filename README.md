@@ -26,6 +26,8 @@ Connect to a TikTok Live Stream & Receive Events and Full Chat Details
 - **Auto Connect:** Set to `True` to automatically connect when TouchPortal starts.
 - **Enable Web Dashboard / Web Dashboard Port:** Set `Enable Web Dashboard` to `True` to automatically start the live web dashboard & OBS overlay on the configured port (default `8080`) when TouchPortal starts.
 - **Big Gift Diamond Threshold / Chat Command Cooldown (sec):** Configure minimum diamonds for `Big Gift` alerts (default `100`) and per-command cooldown in seconds (default `3`).
+- **Blocked Words / Block Links in Chat & TTS:** Filter unwanted words or URLs from chat history, TTS, and OBS Overlay.
+- **OBS WebSocket URL / Password / OBS Auto Connect:** Connect directly to OBS Studio 28+ WebSocket v5 for automated scene switching and temporary source toggles.
 - **Actions:**
   - `TikTok | Connect / Disconnect`
   - `TikTok | Set Username`
@@ -33,10 +35,13 @@ Connect to a TikTok Live Stream & Receive Events and Full Chat Details
   - `TikTok | Trigger Test Event` (`Comment`, `Follower`, `Like`, `Gift`, `Share`, `Command`, `BigGift`)
   - `TikTok | Set Live Goal` (`Diamonds`, `Followers`, `Likes`)
   - `TikTok | Reset Session Leaderboard`
+  - `TikTok | Start Chat Poll` / `Stop Chat Poll` (`!1` / `!2`)
+  - `TikTok | Start Giveaway` / `Draw Giveaway Winner` / `Stop Giveaway` (`!katil`)
+  - `TikTok | OBS Switch Scene` / `OBS Trigger Source`
 
 ## Web Paneli, OBS Overlay & Bulut (Docker / Render)
-- **Canlı Web Paneli:** `python3 web_server.py --port 8080` (veya TouchPortal ile birlikte `python3 main.py --web`) ile başlatılır; canlı sohbet, Top 5 izleyici, yayın hedefleri (Live Goals), oturum lider tablosu (En Çok Elmas / En Çok Mesaj), tarayıcı içi TTS & uyarı sesleri, oturum elmas/yorum-hızı/beğeni-hızı istatistikleri, SSE event akışı ve JSON/CSV dışa aktarım sunar.
-- **OBS Browser Source Overlay (`docs/overlay.html`):** Şeffaf arka planlı OBS yayın ekranı (`?hide=chat|top|stats|alerts|goals|leaderboard`, `?tts=1`, `?sound=1`, `?backend=https://...`, `?demo=1` parametrelerini destekler).
+- **Canlı Web Paneli (`TR / EN`):** `python3 web_server.py --port 8080` (veya TouchPortal ile birlikte `python3 main.py --web`) ile başlatılır; canlı sohbet, Top 5 izleyici, yayın hedefleri (Live Goals), oturum lider tablosu, canlı anket (`!1`/`!2`), çekiliş (`!katil`), moderasyon filtresi, doğrudan OBS WebSocket v5 kontrolü, tarayıcı içi TTS & uyarı sesleri, JSON/CSV dışa aktarım ve **OBS Overlay URL Oluşturucu** sunar.
+- **OBS Browser Source Overlay (`docs/overlay.html`):** Şeffaf arka planlı OBS yayın ekranı (`?hide=chat|top|stats|alerts|goals|leaderboard|poll`, `?theme=dark|neon|minimal`, `?tts=1`, `?sound=1`, `?backend=https://...`, `?demo=1` parametrelerini destekler).
 - **Örnek TouchPortal Sayfası:** `Sample-Pages/TikTok-Live-v107-sample.tpz2` ile yeni aksiyon ve state'leri TouchPortal'a tek tıkla içe aktarabilirsiniz.
 - **GitHub Pages (`docs/`):** Statik katalog + Demo Simülatörü sunar; "Uzak Python Sunucusu URL" alanıyla çalışan bir `web_server.py` örneğine doğrudan bağlanabilir.
 - **Docker / Render:** `Dockerfile` ve `render.yaml` ile bulut sunucularında tek komutla çalıştırılabilir (`docker build -t tiktok-live-web . && docker run -p 8080:8080 tiktok-live-web`).

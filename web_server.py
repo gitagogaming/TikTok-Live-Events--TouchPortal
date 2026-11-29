@@ -69,6 +69,8 @@ class DashboardStore:
                 "bigGift",
                 "introMessage",
                 "liveEnded",
+                "pollUpdate",
+                "giveawayWinner",
             }:
                 event_record = self._build_event_record(short_key, now_ts)
                 self.recent_events.appendleft(event_record)
@@ -125,6 +127,14 @@ class DashboardStore:
         elif event_key == "liveEnded":
             name = self.client.Username or "Stream"
             summary = "Live stream ended"
+        elif event_key == "pollUpdate":
+            name = self.states.get(f"{PLUGIN_ID}.state.poll.Question", "Poll")
+            v1 = self.states.get(f"{PLUGIN_ID}.state.poll.Option1Votes", "0")
+            v2 = self.states.get(f"{PLUGIN_ID}.state.poll.Option2Votes", "0")
+            summary = f"{self.states.get(f'{PLUGIN_ID}.state.poll.Option1', '1')}: {v1} | {self.states.get(f'{PLUGIN_ID}.state.poll.Option2', '2')}: {v2}"
+        elif event_key == "giveawayWinner":
+            name = self.states.get(f"{PLUGIN_ID}.state.giveaway.Winner", "")
+            summary = f"Won giveaway ({self.states.get(f'{PLUGIN_ID}.state.giveaway.Keyword', '!katil')})"
 
         return {
             "kind": event_key,
@@ -227,6 +237,10 @@ class DashboardStore:
                 "likes": _goal_entry("Likes", cur_likes),
             },
             "leaderboard": leaderboard,
+            "poll": self.client.get_poll_state() if hasattr(self.client, "get_poll_state") else {},
+            "giveaway": self.client.get_giveaway_state() if hasattr(self.client, "get_giveaway_state") else {},
+            "moderation": self.client.get_moderation_state() if hasattr(self.client, "get_moderation_state") else {},
+            "obs": self.client.obs.status() if hasattr(self.client, "obs") else {},
             "messages": messages,
             "topViewers": top_viewers,
             "events": events_copy,
@@ -445,6 +459,75 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                             pass
                 if not updated:
                     self._send_json({"ok": False, "error": "Provide diamonds, followers, or likes target"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/poll":
+                action = str(body.get("action") or "").strip().lower()
+                if action == "start":
+                    store.client.start_poll(
+                        str(body.get("question") or "Next?"),
+                        str(body.get("option1") or "Option 1"),
+                        str(body.get("option2") or "Option 2"),
+                    )
+                elif action == "stop":
+                    store.client.stop_poll()
+                else:
+                    self._send_json({"ok": False, "error": "action must be start or stop"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/giveaway":
+                action = str(body.get("action") or "").strip().lower()
+                if action == "start":
+                    store.client.start_giveaway(str(body.get("keyword") or "!katil"))
+                elif action == "draw":
+                    winner = store.client.draw_giveaway_winner()
+                    if winner is None:
+                        self._send_json({"ok": False, "error": "No giveaway entries yet"}, HTTPStatus.BAD_REQUEST)
+                        return
+                elif action == "stop":
+                    store.client.stop_giveaway()
+                else:
+                    self._send_json({"ok": False, "error": "action must be start, draw, or stop"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/moderation":
+                raw_words = body.get("blockedWords")
+                if isinstance(raw_words, str):
+                    words = [w.strip() for w in raw_words.split(",") if w.strip()]
+                elif isinstance(raw_words, list):
+                    words = [str(w).strip() for w in raw_words if str(w).strip()]
+                else:
+                    words = store.client.blocked_words
+                block_links = bool(body.get("blockLinks", store.client.block_links))
+                store.client.set_moderation(words, block_links)
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/obs":
+                action = str(body.get("action") or "").strip().lower()
+                if action == "connect":
+                    store.client.obs.connect(body.get("url"), body.get("password"))
+                elif action == "disconnect":
+                    store.client.obs.disconnect()
+                elif action == "rules":
+                    store.client.obs.update_rules(body.get("rules") or body)
+                elif action == "switchscene":
+                    store.client.obs.switch_scene(str(body.get("sceneName") or ""))
+                elif action == "togglesource":
+                    store.client.obs.toggle_source(
+                        str(body.get("sceneName") or ""),
+                        str(body.get("sourceName") or ""),
+                        bool(body.get("enabled", True)),
+                        int(body.get("duration") or 0),
+                    )
+                else:
+                    self._send_json({"ok": False, "error": "Unknown OBS action"}, HTTPStatus.BAD_REQUEST)
                     return
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
                 return

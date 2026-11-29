@@ -4,11 +4,16 @@
   const customBackend = (params.get("backend") || localStorage.getItem("tiktoklive_backend_url") || "").replace(/\/+$/, "");
   const ttsEnabled = params.get("tts") === "1";
   const soundEnabled = params.get("sound") === "1";
+  const theme = (params.get("theme") || "dark").toLowerCase();
+  if (theme === "neon" || theme === "minimal") {
+    document.body.classList.add(`theme-${theme}`);
+  }
 
   const statsBar = document.getElementById("statsBar");
   const goalBarBox = document.getElementById("goalBarBox");
   const ovGoalText = document.getElementById("ovGoalText");
   const ovGoalFill = document.getElementById("ovGoalFill");
+  const pollCard = document.getElementById("pollCard");
   const alertPopup = document.getElementById("alertPopup");
   const alertKind = document.getElementById("alertKind");
   const alertText = document.getElementById("alertText");
@@ -17,6 +22,7 @@
 
   if (hideSet.has("stats")) statsBar.classList.add("hidden");
   if (hideSet.has("goals")) goalBarBox.classList.add("hidden");
+  if (hideSet.has("poll")) pollCard.classList.add("hidden");
   if (hideSet.has("top") && hideSet.has("leaderboard")) topStrip.classList.add("hidden");
   if (hideSet.has("chat")) chatOverlay.classList.add("hidden");
 
@@ -87,6 +93,22 @@
       ovGoalFill.style.width = `${Math.min(100, Math.max(0, Number(d.progress || 0)))}%`;
     }
 
+    if (!hideSet.has("poll")) {
+      if (snap.poll && snap.poll.active) {
+        pollCard.classList.remove("hidden");
+        document.getElementById("ovPollQuestion").textContent = snap.poll.question || "Anket";
+        document.getElementById("ovPollTotal").textContent = `${snap.poll.totalVotes || 0} oy`;
+        document.getElementById("ovPollOpt1").textContent = `!1 ${snap.poll.option1 || "1"}`;
+        document.getElementById("ovPollPct1").textContent = `${snap.poll.option1Pct || 0}%`;
+        document.getElementById("ovPollFill1").style.width = `${snap.poll.option1Pct || 0}%`;
+        document.getElementById("ovPollOpt2").textContent = `!2 ${snap.poll.option2 || "2"}`;
+        document.getElementById("ovPollPct2").textContent = `${snap.poll.option2Pct || 0}%`;
+        document.getElementById("ovPollFill2").style.width = `${snap.poll.option2Pct || 0}%`;
+      } else {
+        pollCard.classList.add("hidden");
+      }
+    }
+
     const chips = [];
     if (!hideSet.has("top")) {
       (snap.topViewers || []).slice(0, 3).forEach((v) => {
@@ -125,9 +147,10 @@
       const key = `${latestEv.time}|${latestEv.kind}|${latestEv.user}|${latestEv.summary}`;
       if (key !== lastSeenEventKey) {
         lastSeenEventKey = key;
-        if (latestEv.kind === "bigGift") {
-          showAlert("BIG GIFT", `${latestEv.user} ${latestEv.summary}`.trim(), true);
-        } else if (latestEv.kind !== "newComment") {
+        if (latestEv.kind === "bigGift" || latestEv.kind === "giveawayWinner") {
+          const tag = latestEv.kind === "bigGift" ? "BIG GIFT" : "WINNER";
+          showAlert(tag, `${latestEv.user} ${latestEv.summary}`.trim(), true);
+        } else if (latestEv.kind !== "newComment" && latestEv.kind !== "pollUpdate") {
           showAlert(latestEv.kind.replace(/^new/, ""), `${latestEv.user} ${latestEv.summary}`.trim(), false);
         }
         if (latestEv.kind === "chatCommand" && latestEv.summary.toLowerCase().startsWith("!tts ")) {
@@ -172,6 +195,7 @@
         renderSnapshot({
           metrics: { viewers: "128", likes: "3450", totalDiamonds: "450" },
           goals: { diamonds: { current: 450, target: 1000, progress: 45 } },
+          poll: { active: true, question: "Sıradaki oyun?", option1: "Valorant", option1Pct: 65, option2: "CS2", option2Pct: 35, totalVotes: 20 },
           leaderboard: { topGifters: [{ name: "ZeynepTR", diamonds: 450 }] },
           topViewers: [{ rank: 1, name: "ZeynepTR", coinsGiven: "1450" }],
           messages: [{ username: "AyseLive", message: "OBS Overlay aktif!" }],

@@ -1,9 +1,9 @@
-v107:
-- Added Live Goals (Diamonds, Followers, Likes targets & progress %) in TouchPortal, Web Dashboard, and OBS Overlay.
-- Added Chat Command (!command) parser with configurable cooldown and chatCommand.* states/event.
-- Added Big Gift threshold detection (bigGift.*) and Session Leaderboard (Top Gifters & Top Chatters).
-- Added Browser TTS (speechSynthesis) and Web Audio API alert chimes in Web Dashboard & OBS Overlay (?tts=1, ?sound=1).
-- Added TouchPortal settings to auto-start Web Dashboard, plus IntroMessage and LiveEnded events and updated Sample-Pages/TikTok-Live-v107-sample.tpz2.
+v108:
+- Added Live Chat Poll (!1 / !2) across TouchPortal, Web Dashboard, and OBS Overlay.
+- Added Live Giveaway / Raffle (!katil) with winner selection and OBS Overlay announcement.
+- Added Chat & TTS Moderation Filter (blocked words + link protection).
+- Added TR / EN language switcher and OBS Overlay Visual Customizer (URL Builder + themes).
+- Added direct OBS Studio WebSocket v5 integration (obs_client.py) for scene/source automation.
 
-v106:
-- Improved TikTok connection error unwrapping, runtime error listener, avatar clearing, and /api/clear session reset.
+v107:
+- Added Live Goals, Chat Commands (!command), Big Gift threshold, Session Leaderboard, and Browser TTS/Audio.
