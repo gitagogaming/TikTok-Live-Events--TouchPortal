@@ -1,2 +1,6 @@
-Fixed plugin lifecycle, chat/gift/like/join/top-viewer states, update checker, and Linux/macOS build scripts.
-Added support for MoreShare, Envelope, Emote, Question, User Ranking, Stream Ranking, and Mic Battle events.
+v105:
+- Added MoreShare, Envelope, Emote, Question, UserRankingUpdate, RankingUpdate, and MicBattle events.
+- Added TouchPortal actions: Set Username, Clear Chat & Session, and Trigger Test Event.
+- Added session Total Diamonds, Comments/min, Likes/min metrics and JSON/CSV export.
+- Added Web Dashboard, OBS Browser Source Overlay (docs/overlay.html), Docker/Render support, and GitHub Pages + CI/CD workflows.
+- Fixed lifecycle, thread shutdown, update checker, message history, gift streaks, and build scripts.

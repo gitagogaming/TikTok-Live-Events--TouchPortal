@@ -51,6 +51,56 @@
               ]
             }
           ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.SetUsername",
+          "name": "TikTok | Set Username",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Change target TikTok Live username dynamically",
+          "format": "Set TikTok username to {$gitago.TikTokLive.act.SetUsername.value$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SetUsername.value",
+              "type": "text",
+              "label": "Username",
+              "default": ""
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.ClearChat",
+          "name": "TikTok | Clear Chat & Session",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Clear last 5 chat messages and session counters",
+          "format": "Clear TikTok chat history and session counters",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.TriggerTest",
+          "name": "TikTok | Trigger Test Event",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Fire a sample TikTok Live event for testing TouchPortal buttons",
+          "format": "Trigger test {$gitago.TikTokLive.act.TriggerTest.type$} event",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.TriggerTest.type",
+              "type": "choice",
+              "label": "Event",
+              "default": "Comment",
+              "valueChoices": [
+                "Comment",
+                "Follower",
+                "Like",
+                "Gift",
+                "Share"
+              ]
+            }
+          ]
         }
       ],
       "states": [
@@ -83,6 +133,24 @@
           "type": "text",
           "desc": "TikTok | Live Share URL",
           "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TotalDiamonds",
+          "type": "text",
+          "desc": "TikTok | Session Total Diamonds",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.CommentsPerMin",
+          "type": "text",
+          "desc": "TikTok | Session Comments Per Minute",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.LikesPerMin",
+          "type": "text",
+          "desc": "TikTok | Session Likes Per Minute",
+          "default": "0"
         }
       ],
       "events": [
@@ -1162,8 +1230,8 @@
   ],
   "stats": {
     "categoriesCount": 20,
-    "actionsCount": 1,
-    "statesCount": 129,
+    "actionsCount": 4,
+    "statesCount": 132,
     "eventsCount": 14
   }
 }

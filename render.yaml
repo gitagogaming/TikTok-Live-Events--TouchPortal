@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: tiktok-live-events-web
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8080"

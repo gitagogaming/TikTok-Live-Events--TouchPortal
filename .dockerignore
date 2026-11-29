@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+__pycache__
+*.pyc
+*.log
+log.txt
+dist
+build
+*.tpp
+tests

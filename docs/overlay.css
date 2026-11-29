@@ -1,0 +1,126 @@
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.overlay-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  max-width: 460px;
+}
+
+.stats-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  background: rgba(15, 18, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  width: fit-content;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.alert-popup {
+  background: linear-gradient(135deg, rgba(254, 44, 85, 0.92), rgba(37, 244, 238, 0.25)), rgba(15, 18, 22, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: slideIn 0.28s ease-out;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.alert-tag {
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.alert-text {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.top-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.top-chip {
+  background: rgba(15, 18, 22, 0.78);
+  border: 1px solid rgba(87, 173, 114, 0.45);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.chat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.chat-bubble {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(15, 18, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  padding: 8px 12px;
+  animation: slideIn 0.2s ease-out;
+}
+
+.chat-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.chat-author {
+  font-weight: 700;
+  color: #25f4ee;
+  margin-right: 6px;
+}
+
+.chat-text {
+  font-size: 0.92rem;
+  word-break: break-word;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

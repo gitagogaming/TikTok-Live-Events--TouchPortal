@@ -45,6 +45,9 @@
         </form>
         <div class="control-actions">
           <button type="button" id="demoBtn" class="btn btn-secondary">Demo Olay Gönder</button>
+          <a id="overlayLink" class="btn btn-secondary" href="./overlay.html" target="_blank" rel="noopener noreferrer">OBS Overlay</a>
+          <button type="button" id="exportJsonBtn" class="btn btn-ghost">JSON İndir</button>
+          <button type="button" id="exportCsvBtn" class="btn btn-ghost">CSV İndir</button>
           <a id="shareUrlLink" class="btn btn-ghost hidden" href="#" target="_blank" rel="noopener noreferrer">Canlı Yayın Linki</a>
         </div>
       </div>
@@ -82,6 +85,18 @@
         <article class="card metric-card">
           <span class="metric-label">Takipçi Sayısı</span>
           <strong id="metricFollowers" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label">Toplam Elmas (Oturum)</span>
+          <strong id="metricDiamonds" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label">Yorum / Dk</span>
+          <strong id="metricCpm" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label">Beğeni / Dk</span>
+          <strong id="metricLpm" class="metric-value">0</strong>
         </article>
         <article class="card metric-card">
           <span class="metric-label">Aktif Kanal</span>
