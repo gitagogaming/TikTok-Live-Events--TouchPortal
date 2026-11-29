@@ -58,6 +58,42 @@ class StreamDatabase:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS custom_commands (
+                    cmd_name TEXT PRIMARY KEY,
+                    response_text TEXT NOT NULL,
+                    cooldown_sec INTEGER NOT NULL DEFAULT 5,
+                    show_overlay INTEGER NOT NULL DEFAULT 1
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS scheduled_timers (
+                    timer_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    message_text TEXT NOT NULL,
+                    interval_sec INTEGER NOT NULL DEFAULT 180,
+                    enabled INTEGER NOT NULL DEFAULT 1
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS session_history (
+                    session_id TEXT PRIMARY KEY,
+                    channel TEXT NOT NULL,
+                    started_at REAL NOT NULL,
+                    ended_at REAL NOT NULL,
+                    peak_viewers INTEGER NOT NULL DEFAULT 0,
+                    total_likes INTEGER NOT NULL DEFAULT 0,
+                    total_followers INTEGER NOT NULL DEFAULT 0,
+                    total_diamonds INTEGER NOT NULL DEFAULT 0,
+                    total_messages INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
             conn.commit()
 
     def add_points(
@@ -219,4 +255,167 @@ class StreamDatabase:
     def delete_gift_rule(self, rule_id: str) -> None:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM gift_rules WHERE rule_id = ?", (str(rule_id),))
+            conn.commit()
+
+    # --- Custom Chat Commands --- #
+    def list_custom_commands(self) -> List[Dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT cmd_name, response_text, cooldown_sec, show_overlay FROM custom_commands ORDER BY cmd_name ASC"
+            ).fetchall()
+            return [
+                {
+                    "command": r["cmd_name"],
+                    "response": r["response_text"],
+                    "cooldown": r["cooldown_sec"],
+                    "showOverlay": bool(r["show_overlay"]),
+                }
+                for r in rows
+            ]
+
+    def save_custom_command(self, cmd_name: str, response_text: str, cooldown_sec: int = 5, show_overlay: bool = True) -> Dict[str, Any]:
+        clean_cmd = str(cmd_name or "").strip().lstrip("!").lower()
+        clean_resp = str(response_text or "").strip()
+        cd = max(0, int(cooldown_sec or 0))
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO custom_commands (cmd_name, response_text, cooldown_sec, show_overlay)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(cmd_name) DO UPDATE SET
+                    response_text = excluded.response_text,
+                    cooldown_sec = excluded.cooldown_sec,
+                    show_overlay = excluded.show_overlay
+                """,
+                (clean_cmd, clean_resp, cd, 1 if show_overlay else 0),
+            )
+            conn.commit()
+        return {"command": clean_cmd, "response": clean_resp, "cooldown": cd, "showOverlay": bool(show_overlay)}
+
+    def delete_custom_command(self, cmd_name: str) -> None:
+        clean_cmd = str(cmd_name or "").strip().lstrip("!").lower()
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM custom_commands WHERE cmd_name = ?", (clean_cmd,))
+            conn.commit()
+
+    # --- Scheduled Timers --- #
+    def list_timers(self) -> List[Dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT timer_id, title, message_text, interval_sec, enabled FROM scheduled_timers ORDER BY timer_id ASC"
+            ).fetchall()
+            return [
+                {
+                    "id": r["timer_id"],
+                    "title": r["title"],
+                    "message": r["message_text"],
+                    "intervalSec": r["interval_sec"],
+                    "enabled": bool(r["enabled"]),
+                }
+                for r in rows
+            ]
+
+    def save_timer(self, timer: Dict[str, Any]) -> Dict[str, Any]:
+        tid = str(timer.get("id") or f"timer_{int(time.time() * 1000)}").strip()
+        title = str(timer.get("title") or "Duyuru").strip()
+        msg = str(timer.get("message") or "").strip()
+        interval = max(10, int(timer.get("intervalSec") or 180))
+        enabled = bool(timer.get("enabled", True))
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO scheduled_timers (timer_id, title, message_text, interval_sec, enabled)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(timer_id) DO UPDATE SET
+                    title = excluded.title,
+                    message_text = excluded.message_text,
+                    interval_sec = excluded.interval_sec,
+                    enabled = excluded.enabled
+                """,
+                (tid, title, msg, interval, 1 if enabled else 0),
+            )
+            conn.commit()
+        return {"id": tid, "title": title, "message": msg, "intervalSec": interval, "enabled": enabled}
+
+    def delete_timer(self, timer_id: str) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM scheduled_timers WHERE timer_id = ?", (str(timer_id),))
+            conn.commit()
+
+    # --- Session History --- #
+    def save_session(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        sid = str(record.get("id") or f"sess_{int(time.time() * 1000)}")
+        channel = str(record.get("channel") or "Unknown")
+        started_at = float(record.get("startedAt") or time.time())
+        ended_at = float(record.get("endedAt") or time.time())
+        peak_viewers = int(record.get("peakViewers") or 0)
+        total_likes = int(record.get("totalLikes") or 0)
+        total_followers = int(record.get("totalFollowers") or 0)
+        total_diamonds = int(record.get("totalDiamonds") or 0)
+        total_messages = int(record.get("totalMessages") or 0)
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO session_history (
+                    session_id, channel, started_at, ended_at,
+                    peak_viewers, total_likes, total_followers, total_diamonds, total_messages
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    ended_at = excluded.ended_at,
+                    peak_viewers = excluded.peak_viewers,
+                    total_likes = excluded.total_likes,
+                    total_followers = excluded.total_followers,
+                    total_diamonds = excluded.total_diamonds,
+                    total_messages = excluded.total_messages
+                """,
+                (sid, channel, started_at, ended_at, peak_viewers, total_likes, total_followers, total_diamonds, total_messages),
+            )
+            conn.commit()
+        return {
+            "id": sid,
+            "channel": channel,
+            "startedAt": started_at,
+            "endedAt": ended_at,
+            "peakViewers": peak_viewers,
+            "totalLikes": total_likes,
+            "totalFollowers": total_followers,
+            "totalDiamonds": total_diamonds,
+            "totalMessages": total_messages,
+        }
+
+    def list_sessions(self, limit: int = 20) -> List[Dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT session_id, channel, started_at, ended_at,
+                       peak_viewers, total_likes, total_followers, total_diamonds, total_messages
+                FROM session_history
+                ORDER BY ended_at DESC
+                LIMIT ?
+                """,
+                (max(1, int(limit)),),
+            ).fetchall()
+            return [
+                {
+                    "id": r["session_id"],
+                    "channel": r["channel"],
+                    "startedAt": r["started_at"],
+                    "endedAt": r["ended_at"],
+                    "peakViewers": r["peak_viewers"],
+                    "totalLikes": r["total_likes"],
+                    "totalFollowers": r["total_followers"],
+                    "totalDiamonds": r["total_diamonds"],
+                    "totalMessages": r["total_messages"],
+                }
+                for r in rows
+            ]
+
+    def delete_session(self, session_id: str) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM session_history WHERE session_id = ?", (str(session_id),))
+            conn.commit()
+
+    def clear_sessions(self) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM session_history")
             conn.commit()

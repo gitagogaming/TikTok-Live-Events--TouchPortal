@@ -11,11 +11,26 @@
   if (theme === "neon" || theme === "minimal") {
     document.body.classList.add(`theme-${theme}`);
   }
+  const rawAccent = (params.get("accent") || "").trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3,8}$/.test(rawAccent)) {
+    document.documentElement.style.setProperty("--accent", `#${rawAccent}`);
+  }
+  const fontChoice = (params.get("font") || "sans").toLowerCase();
+  const fontMap = {
+    sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif',
+    mono: '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace',
+    rounded: '"Nunito", "Quicksand", "Trebuchet MS", system-ui, sans-serif',
+    display: '"Impact", "Arial Black", system-ui, sans-serif',
+  };
+  if (fontMap[fontChoice]) {
+    document.documentElement.style.setProperty("--font-main", fontMap[fontChoice]);
+  }
   const overlayRoot = document.querySelector(".overlay-root");
   if (overlayRoot && scale !== 1) {
     overlayRoot.style.zoom = String(scale);
   }
 
+  const fxCanvas = document.getElementById("fxCanvas");
   const statsBar = document.getElementById("statsBar");
   const goalBarBox = document.getElementById("goalBarBox");
   const ovGoalText = document.getElementById("ovGoalText");
@@ -27,22 +42,109 @@
   const alertPopup = document.getElementById("alertPopup");
   const alertKind = document.getElementById("alertKind");
   const alertText = document.getElementById("alertText");
+  const customAlert = document.getElementById("customAlert");
+  const customAlertTitle = document.getElementById("customAlertTitle");
+  const customAlertBadge = document.getElementById("customAlertBadge");
+  const customAlertText = document.getElementById("customAlertText");
   const topStrip = document.getElementById("topStrip");
   const chatOverlay = document.getElementById("chatOverlay");
 
+  if (hideSet.has("fx") && fxCanvas) fxCanvas.classList.add("hidden");
   if (hideSet.has("stats")) statsBar.classList.add("hidden");
   if (hideSet.has("goals")) goalBarBox.classList.add("hidden");
   if (hideSet.has("poll")) pollCard.classList.add("hidden");
   if (hideSet.has("pinned")) pinnedCard.classList.add("hidden");
+  if (hideSet.has("customalert") && customAlert) customAlert.classList.add("hidden");
   if (hideSet.has("top") && hideSet.has("leaderboard")) topStrip.classList.add("hidden");
   if (hideSet.has("chat")) chatOverlay.classList.add("hidden");
 
   let apiBase = customBackend || ".";
   let lastSeenEventKey = "";
   let lastGiftAlertSeq = 0;
+  let lastCustomAlertSeq = 0;
+  let lastFxSeq = 0;
+  let goalCompletedShown = false;
   let alertTimer = null;
+  let customAlertTimer = null;
   let refreshTimer = null;
   let audioCtx = null;
+
+  // Lightweight particle confetti / emoji burst
+  const particles = [];
+  let fxAnimating = false;
+
+  function launchConfetti(kind = "confetti") {
+    if (hideSet.has("fx") || !fxCanvas) return;
+    fxCanvas.width = window.innerWidth || 1280;
+    fxCanvas.height = window.innerHeight || 720;
+    const colors = ["#25f4ee", "#fe2c55", "#57ad72", "#ffd166", "#ffffff"];
+    const emojis = kind === "goal" ? ["🎯", "💎", "🎉"] : kind === "winner" ? ["🏆", "✨", "🎉"] : ["💎", "🎉", "🔥"];
+    const cx = fxCanvas.width * 0.5;
+    const cy = fxCanvas.height * 0.35;
+    for (let i = 0; i < 65; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 3 + Math.random() * 9;
+      particles.push({
+        x: cx + (Math.random() - 0.5) * 160,
+        y: cy + (Math.random() - 0.5) * 60,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 4,
+        size: 6 + Math.random() * 7,
+        color: colors[i % colors.length],
+        emoji: i % 9 === 0 ? emojis[i % emojis.length] : null,
+        life: 1.0,
+        rot: Math.random() * Math.PI,
+      });
+    }
+    if (!fxAnimating) {
+      fxAnimating = true;
+      const ctx = fxCanvas.getContext("2d");
+      const tick = () => {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.22;
+          p.rot += 0.08;
+          p.life -= 0.015;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          if (p.emoji) {
+            ctx.font = "22px sans-serif";
+            ctx.fillText(p.emoji, -10, 8);
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          }
+          ctx.restore();
+        }
+        if (particles.length > 0) {
+          requestAnimationFrame(tick);
+        } else {
+          fxAnimating = false;
+        }
+      };
+      requestAnimationFrame(tick);
+    }
+  }
+
+  function showCustomBanner(kind, title, text) {
+    if (hideSet.has("customalert") || !customAlert || !text) return;
+    customAlertTitle.textContent = title || "Duyuru";
+    customAlertBadge.textContent = kind === "command" ? "BOT" : "TIMER";
+    customAlertText.textContent = text;
+    customAlert.classList.remove("hidden");
+    clearTimeout(customAlertTimer);
+    customAlertTimer = setTimeout(() => customAlert.classList.add("hidden"), 6000);
+  }
 
   function escapeHtml(text) {
     const div = document.createElement("div");
@@ -140,8 +242,15 @@
 
     if (!hideSet.has("goals") && snap.goals?.diamonds) {
       const d = snap.goals.diamonds;
+      const pct = Math.min(100, Math.max(0, Number(d.progress || 0)));
       ovGoalText.textContent = `${d.current} / ${d.target} (%${d.progress})`;
-      ovGoalFill.style.width = `${Math.min(100, Math.max(0, Number(d.progress || 0)))}%`;
+      ovGoalFill.style.width = `${pct}%`;
+      if (pct >= 100 && !goalCompletedShown) {
+        goalCompletedShown = true;
+        launchConfetti("goal");
+      } else if (pct < 100) {
+        goalCompletedShown = false;
+      }
     }
 
     if (!hideSet.has("poll")) {
@@ -173,10 +282,21 @@
     if (snap.giftAlert && snap.giftAlert.seq && snap.giftAlert.seq !== lastGiftAlertSeq) {
       lastGiftAlertSeq = snap.giftAlert.seq;
       playPresetOrAudio(snap.giftAlert.sound || "fanfare", snap.giftAlert.customAudio || "");
+      launchConfetti("gift");
       if (snap.giftAlert.customText) {
         showAlert("GIFT RULE", snap.giftAlert.customText, true);
         speak(snap.giftAlert.customText);
       }
+    }
+
+    if (snap.customAlert && snap.customAlert.seq && snap.customAlert.seq !== lastCustomAlertSeq) {
+      lastCustomAlertSeq = snap.customAlert.seq;
+      showCustomBanner(snap.customAlert.kind, snap.customAlert.title, snap.customAlert.text);
+    }
+
+    if (snap.fxTrigger && snap.fxTrigger.seq && snap.fxTrigger.seq !== lastFxSeq) {
+      lastFxSeq = snap.fxTrigger.seq;
+      launchConfetti(snap.fxTrigger.kind || "confetti");
     }
 
     const chips = [];
@@ -220,7 +340,8 @@
         if (latestEv.kind === "bigGift" || latestEv.kind === "giveawayWinner") {
           const tag = latestEv.kind === "bigGift" ? "BIG GIFT" : "WINNER";
           showAlert(tag, `${latestEv.user} ${latestEv.summary}`.trim(), true);
-        } else if (latestEv.kind !== "newComment" && latestEv.kind !== "pollUpdate") {
+          launchConfetti(latestEv.kind === "giveawayWinner" ? "winner" : "gift");
+        } else if (latestEv.kind !== "newComment" && latestEv.kind !== "pollUpdate" && latestEv.kind !== "customCommandTriggered" && latestEv.kind !== "timerAnnouncement") {
           showAlert(latestEv.kind.replace(/^new/, ""), `${latestEv.user} ${latestEv.summary}`.trim(), false);
         }
         if (latestEv.kind === "chatCommand" && latestEv.summary.toLowerCase().startsWith("!tts ")) {

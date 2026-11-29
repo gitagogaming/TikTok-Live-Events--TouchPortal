@@ -1,4 +1,4 @@
-__version__ = 110
+__version__ = 120
 PLUGIN_ID = "gitago.TikTokLive"
 PLUGIN_NAME = "TikTokLive"
 PLUGIN_FOLDER = "TikTokLive"
@@ -225,6 +225,10 @@ TP_PLUGIN_CATEGORIES = {
     "Pinned Message": {
         'id': PLUGIN_ID + ".pinned",
         'name': "TikTokLive Pinned Message",
+    },
+    "Custom Commands & Timers": {
+        'id': PLUGIN_ID + ".customTimers",
+        'name': "TikTokLive Custom Commands & Timers",
     },
 }
 
@@ -510,6 +514,30 @@ TP_PLUGIN_ACTIONS = {
         'tryInline': True,
         "description": "Remove the currently pinned message from the OBS overlay",
         'format': "Unpin message from overlay",
+    },
+    'TriggerTimerAnnouncement': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".act.TriggerTimerAnnouncement",
+        'name': "TikTok | Send Overlay Announcement",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Send a custom announcement banner to the Web Dashboard & OBS Overlay",
+        'format': "Send announcement $[1]: $[2]",
+        'data': {
+            'Title': {
+                'id': PLUGIN_ID + ".act.TriggerTimerAnnouncement.title",
+                'type': "text",
+                'label': "Title",
+                'default': "Duyuru"
+            },
+            'Message': {
+                'id': PLUGIN_ID + ".act.TriggerTimerAnnouncement.message",
+                'type': "text",
+                'label': "Message",
+                'default': "Takip etmeyi unutmayın!"
+            }
+        }
     },
 }
 
@@ -1135,6 +1163,48 @@ TP_PLUGIN_STATES = {
         'desc': "TikTok | Message Pinned Trigger",
         'default': "False"
     },
+    'Custom Command Name': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".state.customCommand.Name",
+        'desc': "TikTok | Custom Command: Name",
+        'default': ""
+    },
+    'Custom Command Response': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".state.customCommand.Response",
+        'desc': "TikTok | Custom Command: Response",
+        'default': ""
+    },
+    'Custom Command User': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".state.customCommand.User",
+        'desc': "TikTok | Custom Command: Triggered By",
+        'default': ""
+    },
+    'Custom Command Trigger': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".state.customCommandTriggered",
+        'desc': "TikTok | Custom Command Trigger",
+        'default': "False"
+    },
+    'Timer Title': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".state.timer.Title",
+        'desc': "TikTok | Timer: Announcement Title",
+        'default': ""
+    },
+    'Timer Message': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".state.timer.Message",
+        'desc': "TikTok | Timer: Announcement Message",
+        'default': ""
+    },
+    'Timer Trigger': {
+        'category': "Custom Commands & Timers",
+        'id': PLUGIN_ID + ".state.timerAnnouncement",
+        'desc': "TikTok | Timer Announcement Trigger",
+        'default': "False"
+    },
 }
 
 
@@ -1426,5 +1496,25 @@ TP_PLUGIN_EVENTS = {
         'valueType': "choice",
         'valueChoices': ['True'],
         'valueStateId': PLUGIN_ID + ".state.messagePinned",
+    },
+    "23": {
+        'id': PLUGIN_ID + ".event.customCommandTriggered",
+        'name': "TikTok | Custom Command Responded",
+        'category': "Custom Commands & Timers",
+        'format': "When a custom !command is triggered $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.customCommandTriggered",
+    },
+    "24": {
+        'id': PLUGIN_ID + ".event.timerAnnouncement",
+        'name': "TikTok | Timer Announcement Fired",
+        'category': "Custom Commands & Timers",
+        'format': "When a scheduled announcement fires $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.timerAnnouncement",
     },
 }
