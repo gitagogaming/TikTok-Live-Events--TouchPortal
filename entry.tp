@@ -1,6 +1,6 @@
 {
   "sdk": 6,
-  "version": 107,
+  "version": 108,
   "name": "TikTokLive Plugin",
   "id": "gitago.TikTokLive",
   "configuration": {
@@ -1508,6 +1508,302 @@
         }
       ],
       "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.poll",
+      "name": "TikTokLive Chat Poll",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.StartPoll",
+          "name": "TikTok | Start Chat Poll",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Start a 2-option live chat poll (!1 / !2)",
+          "format": "Start poll {$gitago.TikTokLive.act.StartPoll.question$} with options {$gitago.TikTokLive.act.StartPoll.opt1$} and {$gitago.TikTokLive.act.StartPoll.opt2$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.StartPoll.question",
+              "type": "text",
+              "label": "Question",
+              "default": "Next Game?"
+            },
+            {
+              "id": "gitago.TikTokLive.act.StartPoll.opt1",
+              "type": "text",
+              "label": "Option 1",
+              "default": "Option 1"
+            },
+            {
+              "id": "gitago.TikTokLive.act.StartPoll.opt2",
+              "type": "text",
+              "label": "Option 2",
+              "default": "Option 2"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.StopPoll",
+          "name": "TikTok | Stop Chat Poll",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Stop the active live chat poll",
+          "format": "Stop active TikTok chat poll",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.pollUpdate",
+          "type": "text",
+          "desc": "TikTok | Chat Poll Updated",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Active",
+          "type": "text",
+          "desc": "TikTok | Poll: Active",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Question",
+          "type": "text",
+          "desc": "TikTok | Poll: Question",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option1",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 1",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option1Votes",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 1 Votes",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option1Pct",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 1 (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option2",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 2",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option2Votes",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 2 Votes",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option2Pct",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 2 (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.TotalVotes",
+          "type": "text",
+          "desc": "TikTok | Poll: Total Votes",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Winner",
+          "type": "text",
+          "desc": "TikTok | Poll: Leading / Winner",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.pollUpdate",
+          "name": "TikTok | Chat Poll Updated",
+          "format": "When the chat poll updates $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.pollUpdate"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.giveaway",
+      "name": "TikTokLive Giveaway",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.StartGiveaway",
+          "name": "TikTok | Start Giveaway",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Start a live giveaway using a chat keyword",
+          "format": "Start giveaway with keyword {$gitago.TikTokLive.act.StartGiveaway.keyword$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.StartGiveaway.keyword",
+              "type": "text",
+              "label": "Keyword",
+              "default": "!katil"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.DrawGiveaway",
+          "name": "TikTok | Draw Giveaway Winner",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Pick a random winner from giveaway entrants",
+          "format": "Draw a random giveaway winner",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.StopGiveaway",
+          "name": "TikTok | Stop Giveaway",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Stop the active giveaway and clear entries",
+          "format": "Stop active giveaway",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.giveawayWinner",
+          "type": "text",
+          "desc": "TikTok | Giveaway Winner Drawn",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.Active",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Active",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.Keyword",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Keyword",
+          "default": "!katil"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.EntriesCount",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Entries Count",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.Winner",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Winner Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.WinnerUserID",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Winner UserID",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.giveawayWinner",
+          "name": "TikTok | Giveaway Winner Drawn",
+          "format": "When a giveaway winner is drawn $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.giveawayWinner"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.moderation",
+      "name": "TikTokLive Moderation",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.moderation.FilteredCount",
+          "type": "text",
+          "desc": "TikTok | Moderation: Filtered Messages",
+          "default": "0"
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.obs",
+      "name": "TikTokLive OBS WebSocket",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.OBSSwitchScene",
+          "name": "TikTok | OBS Switch Scene",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Switch active OBS Studio program scene via WebSocket v5",
+          "format": "Switch OBS scene to {$gitago.TikTokLive.act.OBSSwitchScene.scene$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.OBSSwitchScene.scene",
+              "type": "text",
+              "label": "Scene Name",
+              "default": "Main"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.OBSToggleSource",
+          "name": "TikTok | OBS Trigger Source",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Show an OBS source temporarily (seconds) or permanently (0)",
+          "format": "Show OBS source {$gitago.TikTokLive.act.OBSToggleSource.source$} in scene {$gitago.TikTokLive.act.OBSToggleSource.scene$} for {$gitago.TikTokLive.act.OBSToggleSource.duration$} sec",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.OBSToggleSource.scene",
+              "type": "text",
+              "label": "Scene Name",
+              "default": "Main"
+            },
+            {
+              "id": "gitago.TikTokLive.act.OBSToggleSource.source",
+              "type": "text",
+              "label": "Source Name",
+              "default": "GiftAlert"
+            },
+            {
+              "id": "gitago.TikTokLive.act.OBSToggleSource.duration",
+              "type": "text",
+              "label": "Duration (sec)",
+              "default": "5"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.obs.Connected",
+          "type": "text",
+          "desc": "TikTok | OBS WebSocket Connected",
+          "default": "False"
+        }
+      ],
+      "events": [],
+      "connectors": []
     }
   ],
   "settings": [
@@ -1545,6 +1841,36 @@
       "name": "Chat Command Cooldown (sec)",
       "type": "text",
       "default": "3",
+      "readOnly": false
+    },
+    {
+      "name": "Blocked Words (comma-separated)",
+      "type": "text",
+      "default": "",
+      "readOnly": false
+    },
+    {
+      "name": "Block Links in Chat & TTS",
+      "type": "text",
+      "default": "False",
+      "readOnly": false
+    },
+    {
+      "name": "OBS WebSocket URL",
+      "type": "text",
+      "default": "ws://127.0.0.1:4455",
+      "readOnly": false
+    },
+    {
+      "name": "OBS WebSocket Password",
+      "type": "text",
+      "default": "",
+      "readOnly": false
+    },
+    {
+      "name": "OBS Auto Connect",
+      "type": "text",
+      "default": "False",
       "readOnly": false
     }
   ]

@@ -2,6 +2,8 @@
 
 import asyncio
 import base64
+import random
+import re
 import sys
 import threading
 import time
@@ -50,6 +52,7 @@ from TikTokLive.types.events import (
 )
 
 from TPPEntry import PLUGIN_ID, PLUGIN_NAME, TP_PLUGIN_INFO, __version__
+from obs_client import OBSWebSocketClient
 from update_check import GITHUB_PLUGIN_NAME, GITHUB_USER_NAME, plugin_update_check
 
 g_log = Logger(name=PLUGIN_ID)
@@ -158,8 +161,177 @@ class TikTok_Client:
         self.last_5_messages = deque(maxlen=5)
         self._avatar_cache: Dict[str, str] = {}
 
+        # Chat Poll state
+        self.poll_active: bool = False
+        self.poll_question: str = ""
+        self.poll_options: List[str] = ["Option 1", "Option 2"]
+        self.poll_votes: List[int] = [0, 0]
+        self._poll_voters: Dict[str, int] = {}
+
+        # Giveaway state
+        self.giveaway_active: bool = False
+        self.giveaway_keyword: str = "!katil"
+        self.giveaway_entries: Dict[str, Dict[str, str]] = {}
+        self.giveaway_winner: str = ""
+        self.giveaway_winner_id: str = ""
+
+        # Moderation filter
+        self.blocked_words: List[str] = []
+        self.block_links: bool = False
+        self.filtered_count: int = 0
+
+        # Direct OBS WebSocket v5 client
+        self.obs = OBSWebSocketClient()
+
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
+
+    def set_moderation(self, blocked_words: List[str], block_links: bool) -> None:
+        self.blocked_words = [w.strip().lower() for w in blocked_words if str(w).strip()]
+        self.block_links = bool(block_links)
+
+    def get_moderation_state(self) -> Dict[str, object]:
+        return {
+            "blockedWords": list(self.blocked_words),
+            "blockLinks": self.block_links,
+            "filteredCount": self.filtered_count,
+        }
+
+    def _is_message_blocked(self, nickname: str, text: str) -> bool:
+        low_text = (text or "").lower()
+        low_nick = (nickname or "").lower()
+        if self.block_links and re.search(r"(https?://|www\.|\.[a-z]{2,}/)", low_text):
+            return True
+        for word in self.blocked_words:
+            if word and (word in low_text or word in low_nick):
+                return True
+        return False
+
+    def _sync_poll_states(self) -> None:
+        total = self.poll_votes[0] + self.poll_votes[1]
+        pct1 = int((self.poll_votes[0] / total) * 100) if total > 0 else 0
+        pct2 = int((self.poll_votes[1] / total) * 100) if total > 0 else 0
+        if total == 0:
+            winner = ""
+        elif self.poll_votes[0] > self.poll_votes[1]:
+            winner = self.poll_options[0]
+        elif self.poll_votes[1] > self.poll_votes[0]:
+            winner = self.poll_options[1]
+        else:
+            winner = "Tie"
+
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Active", str(self.poll_active))
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Question", self.poll_question)
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Option1", self.poll_options[0])
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Option1Votes", self.poll_votes[0])
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Option1Pct", pct1)
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Option2", self.poll_options[1])
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Option2Votes", self.poll_votes[1])
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Option2Pct", pct2)
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.TotalVotes", total)
+        _safe_update_state(f"{PLUGIN_ID}.state.poll.Winner", winner)
+
+    def start_poll(self, question: str, option1: str, option2: str) -> None:
+        self.poll_active = True
+        self.poll_question = (question or "Soru?").strip()
+        self.poll_options = [(option1 or "1").strip(), (option2 or "2").strip()]
+        self.poll_votes = [0, 0]
+        self._poll_voters.clear()
+        self._sync_poll_states()
+        self.trigger_bool_event("pollUpdate")
+
+    def stop_poll(self) -> None:
+        self.poll_active = False
+        self._sync_poll_states()
+        self.trigger_bool_event("pollUpdate")
+
+    def get_poll_state(self) -> Dict[str, object]:
+        total = self.poll_votes[0] + self.poll_votes[1]
+        return {
+            "active": self.poll_active,
+            "question": self.poll_question,
+            "option1": self.poll_options[0],
+            "option1Votes": self.poll_votes[0],
+            "option1Pct": int((self.poll_votes[0] / total) * 100) if total > 0 else 0,
+            "option2": self.poll_options[1],
+            "option2Votes": self.poll_votes[1],
+            "option2Pct": int((self.poll_votes[1] / total) * 100) if total > 0 else 0,
+            "totalVotes": total,
+        }
+
+    def _record_poll_vote(self, user, text: str) -> bool:
+        if not self.poll_active:
+            return False
+        token = (text or "").strip().lower()
+        choice_idx: Optional[int] = None
+        if token in ("!1", "1"):
+            choice_idx = 0
+        elif token in ("!2", "2"):
+            choice_idx = 1
+        if choice_idx is None:
+            return False
+        uid = str(getattr(user, "user_id", "") or getattr(user, "nickname", "") or "anon")
+        if uid in self._poll_voters:
+            return False
+        self._poll_voters[uid] = choice_idx
+        self.poll_votes[choice_idx] += 1
+        self._sync_poll_states()
+        self.trigger_bool_event("pollUpdate")
+        return True
+
+    def _sync_giveaway_states(self) -> None:
+        _safe_update_state(f"{PLUGIN_ID}.state.giveaway.Active", str(self.giveaway_active))
+        _safe_update_state(f"{PLUGIN_ID}.state.giveaway.Keyword", self.giveaway_keyword)
+        _safe_update_state(f"{PLUGIN_ID}.state.giveaway.EntriesCount", len(self.giveaway_entries))
+        _safe_update_state(f"{PLUGIN_ID}.state.giveaway.Winner", self.giveaway_winner)
+        _safe_update_state(f"{PLUGIN_ID}.state.giveaway.WinnerUserID", self.giveaway_winner_id)
+
+    def start_giveaway(self, keyword: str = "!katil") -> None:
+        self.giveaway_active = True
+        self.giveaway_keyword = (keyword or "!katil").strip().lower()
+        self.giveaway_entries.clear()
+        self.giveaway_winner = ""
+        self.giveaway_winner_id = ""
+        self._sync_giveaway_states()
+
+    def draw_giveaway_winner(self) -> Optional[Dict[str, str]]:
+        if not self.giveaway_entries:
+            return None
+        winner_key = random.choice(list(self.giveaway_entries.keys()))
+        picked = self.giveaway_entries[winner_key]
+        self.giveaway_winner = picked.get("name", "")
+        self.giveaway_winner_id = picked.get("userId", "")
+        self.giveaway_active = False
+        self._sync_giveaway_states()
+        self.trigger_bool_event("giveawayWinner")
+        return picked
+
+    def stop_giveaway(self) -> None:
+        self.giveaway_active = False
+        self.giveaway_entries.clear()
+        self._sync_giveaway_states()
+
+    def get_giveaway_state(self) -> Dict[str, object]:
+        return {
+            "active": self.giveaway_active,
+            "keyword": self.giveaway_keyword,
+            "entriesCount": len(self.giveaway_entries),
+            "winner": self.giveaway_winner,
+            "winnerUserId": self.giveaway_winner_id,
+        }
+
+    def _record_giveaway_entry(self, user, text: str) -> bool:
+        if not self.giveaway_active:
+            return False
+        if (text or "").strip().lower() != self.giveaway_keyword:
+            return False
+        uid = str(getattr(user, "user_id", "") or getattr(user, "nickname", "") or "anon")
+        name = getattr(user, "nickname", "") or uid
+        if uid not in self.giveaway_entries:
+            self.giveaway_entries[uid] = {"name": str(name), "userId": uid}
+            self._sync_giveaway_states()
+            return True
+        return False
 
     def _compute_progress(self, current: int, target: int) -> int:
         if target <= 0:
@@ -509,6 +681,7 @@ class TikTok_Client:
                 _safe_update_state(f"{PLUGIN_ID}.state.bigGift.TotalDiamonds", total_gift_diamonds)
                 await self.update_userStates(user, "bigGift")
                 self.trigger_bool_event("bigGift")
+                self.obs.handle_tiktok_event("bigGift")
 
         elif eventType == "Follower":
             total_followers_val = getattr(event, "total_followers", "")
@@ -567,6 +740,7 @@ class TikTok_Client:
                         getattr(user, "user_id", "") if user else "",
                     )
                     self.trigger_bool_event("chatCommand")
+                    self.obs.handle_tiktok_event("chatCommand", cmd_name, cmd_args)
 
         elif eventType == "Envelope":
             box_data = getattr(event, "treasure_box_data", None)
@@ -626,6 +800,7 @@ class TikTok_Client:
             _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host2.UserID", getattr(users[1], "user_id", "") if len(users) > 1 else "")
             _safe_update_state(f"{PLUGIN_ID}.state.micBattle.Host2.Points", "0" if len(users) > 1 else "")
             self.trigger_bool_event("micBattleStart")
+            self.obs.handle_tiktok_event("micBattleStart")
 
         elif eventType == "MicBattleUpdate":
             status_code = getattr(event, "battle_status", None)
@@ -699,6 +874,15 @@ class TikTok_Client:
         nickname = getattr(user, "nickname", "") if user else ""
         comment = getattr(event, "comment", "") or ""
         g_log.debug(f"{nickname} -> {comment}")
+
+        if self._is_message_blocked(nickname, comment):
+            self.filtered_count += 1
+            _safe_update_state(f"{PLUGIN_ID}.state.moderation.FilteredCount", self.filtered_count)
+            g_log.debug(f"Blocked comment from {nickname}")
+            return
+
+        self._record_poll_vote(user, comment)
+        self._record_giveaway_entry(user, comment)
 
         self.last_5_messages.append({
             "nickname": nickname,
@@ -936,6 +1120,19 @@ def handleSettings(settings, on_connect: bool = False) -> None:
     if enable_web:
         start_embedded_web_dashboard(web_port)
 
+    if "Blocked Words (comma-separated)" in parsed or "Block Links in Chat & TTS" in parsed:
+        raw_words = str(parsed.get("Blocked Words (comma-separated)") or "")
+        words = [w.strip() for w in raw_words.split(",") if w.strip()]
+        block_links = str(parsed.get("Block Links in Chat & TTS", "False")).strip().lower() == "true"
+        tk.set_moderation(words, block_links)
+
+    obs_url = (parsed.get("OBS WebSocket URL") or "").strip()
+    obs_pw = parsed.get("OBS WebSocket Password")
+    obs_auto = str(parsed.get("OBS Auto Connect", "False")).strip().lower() == "true"
+    if obs_auto and obs_url:
+        tk.obs.connect(obs_url, obs_pw)
+        _safe_update_state(f"{PLUGIN_ID}.state.obs.Connected", str(tk.obs.connected))
+
     username_changed = new_username != (tk.Username or "")
     tk.Username = new_username
 
@@ -1050,12 +1247,46 @@ def onAction(data):
     elif action_id == f"{PLUGIN_ID}.act.ResetLeaderboard":
         tk.reset_leaderboard()
 
+    elif action_id == f"{PLUGIN_ID}.act.StartPoll":
+        q = (action_data[0].get("value") if len(action_data) > 0 else "") or "Next?"
+        o1 = (action_data[1].get("value") if len(action_data) > 1 else "") or "Option 1"
+        o2 = (action_data[2].get("value") if len(action_data) > 2 else "") or "Option 2"
+        tk.start_poll(q, o1, o2)
+
+    elif action_id == f"{PLUGIN_ID}.act.StopPoll":
+        tk.stop_poll()
+
+    elif action_id == f"{PLUGIN_ID}.act.StartGiveaway":
+        kw = (action_data[0].get("value") if action_data else "") or "!katil"
+        tk.start_giveaway(kw)
+
+    elif action_id == f"{PLUGIN_ID}.act.DrawGiveaway":
+        tk.draw_giveaway_winner()
+
+    elif action_id == f"{PLUGIN_ID}.act.StopGiveaway":
+        tk.stop_giveaway()
+
+    elif action_id == f"{PLUGIN_ID}.act.OBSSwitchScene":
+        if action_data:
+            tk.obs.switch_scene((action_data[0].get("value") or "").strip())
+
+    elif action_id == f"{PLUGIN_ID}.act.OBSToggleSource":
+        if len(action_data) >= 2:
+            sc = (action_data[0].get("value") or "").strip()
+            src = (action_data[1].get("value") or "").strip()
+            try:
+                dur = int(action_data[2].get("value") or 5) if len(action_data) >= 3 else 5
+            except (TypeError, ValueError):
+                dur = 5
+            tk.obs.toggle_source(sc, src, True, dur)
+
 
 # Shutdown handler
 @TPClient.on(TP.TYPES.onShutdown)
 def onShutdown(data):
     g_log.info("Received shutdown event from TP Client.")
     tk.stop_TikTok_Thread()
+    tk.obs.disconnect()
 
 
 def run_tk() -> None:
@@ -1142,6 +1373,7 @@ def main() -> int:
         ret = -1
     finally:
         tk.stop_TikTok_Thread()
+        tk.obs.disconnect()
         stop_embedded_web_dashboard()
         TPClient.disconnect()
 

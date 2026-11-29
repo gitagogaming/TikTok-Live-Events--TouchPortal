@@ -17,15 +17,17 @@
       </div>
     </div>
     <div class="status-cluster">
+      <button type="button" id="langToggleBtn" class="btn btn-ghost btn-sm" title="TR / EN">TR / EN</button>
       <span id="modeBadge" class="pill pill-muted">Mod algılanıyor...</span>
       <span id="connectionBadge" class="pill pill-offline">Disconnected</span>
     </div>
   </header>
 
   <nav class="tabs" aria-label="Bölümler">
-    <button class="tab-btn active" data-tab="dashboard">Canlı Panel</button>
-    <button class="tab-btn" data-tab="catalog">Event &amp; State Kataloğu</button>
-    <button class="tab-btn" data-tab="github">GitHub &amp; Otomasyon</button>
+    <button class="tab-btn active" data-tab="dashboard" data-i18n="tabDashboard">Canlı Panel</button>
+    <button class="tab-btn" data-tab="studio" data-i18n="tabStudio">Anket, Çekiliş &amp; OBS</button>
+    <button class="tab-btn" data-tab="catalog" data-i18n="tabCatalog">Event &amp; State Kataloğu</button>
+    <button class="tab-btn" data-tab="github" data-i18n="tabGithub">GitHub &amp; Otomasyon</button>
   </nav>
 
   <main class="container">
@@ -201,7 +203,122 @@
       </div>
     </section>
 
-    <!-- TAB 2: CATALOG -->
+    <!-- TAB 2: POLL, GIVEAWAY, MODERATION & OBS STUDIO -->
+    <section id="tab-studio" class="tab-panel">
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="pollTitle">Canlı Sohbet Anketi (!1 / !2)</h2>
+            <span id="pollStatusBadge" class="badge">Pasif</span>
+          </div>
+          <form id="pollForm" class="stack-form">
+            <input id="pollQuestionInput" type="text" placeholder="Soru (örn. Sıradaki oyun?)" value="Sıradaki oyun?" />
+            <div class="inline-two">
+              <input id="pollOpt1Input" type="text" placeholder="Seçenek 1 (!1)" value="Valorant" />
+              <input id="pollOpt2Input" type="text" placeholder="Seçenek 2 (!2)" value="CS2" />
+            </div>
+            <div class="control-actions">
+              <button type="submit" class="btn btn-primary" data-i18n="pollStart">Anket Başlat</button>
+              <button type="button" id="pollStopBtn" class="btn btn-danger" data-i18n="pollStop">Anketi Bitir</button>
+            </div>
+          </form>
+          <div class="goals-list" style="margin-top: 12px;">
+            <div class="goal-row">
+              <div class="goal-meta"><span id="pollOpt1Label">!1 Seçenek 1</span><strong id="pollOpt1Stats">0 (%0)</strong></div>
+              <div class="progress-track"><div id="pollOpt1Bar" class="progress-fill progress-cyan" style="width: 0%"></div></div>
+            </div>
+            <div class="goal-row">
+              <div class="goal-meta"><span id="pollOpt2Label">!2 Seçenek 2</span><strong id="pollOpt2Stats">0 (%0)</strong></div>
+              <div class="progress-track"><div id="pollOpt2Bar" class="progress-fill progress-pink" style="width: 0%"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="giveawayTitle">Canlı Çekiliş (Giveaway)</h2>
+            <span id="giveawayBadge" class="badge">0 katılımcı</span>
+          </div>
+          <form id="giveawayForm" class="stack-form">
+            <input id="giveawayKeywordInput" type="text" placeholder="Katılım kelimesi (örn. !katil)" value="!katil" />
+            <div class="control-actions">
+              <button type="submit" class="btn btn-primary" data-i18n="giveawayStart">Çekiliş Başlat</button>
+              <button type="button" id="giveawayDrawBtn" class="btn btn-secondary" data-i18n="giveawayDraw">Kazananı Çek</button>
+              <button type="button" id="giveawayStopBtn" class="btn btn-danger" data-i18n="giveawayStop">Durdur</button>
+            </div>
+          </form>
+          <div id="giveawayWinnerBox" class="info-item" style="margin-top: 12px;">
+            <h3>🏆 Kazanan</h3>
+            <p id="giveawayWinnerText">Henüz çekiliş yapılmadı.</p>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="modTitle">Moderasyon Filtresi (Sohbet &amp; TTS)</h2>
+            <span id="modFilteredBadge" class="badge">0 engellendi</span>
+          </div>
+          <form id="moderationForm" class="stack-form">
+            <input id="modBlockedWordsInput" type="text" placeholder="Yasaklı kelimeler (virgülle ayırın)" />
+            <label class="toggle-chip"><input type="checkbox" id="modBlockLinksChk" /> <span data-i18n="modBlockLinks">Link içeren mesajları engelle</span></label>
+            <button type="submit" class="btn btn-secondary" data-i18n="modSave">Filtreyi Kaydet</button>
+          </form>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="obsWsTitle">OBS Studio WebSocket v5</h2>
+            <span id="obsWsBadge" class="badge">Disconnected</span>
+          </div>
+          <form id="obsWsForm" class="stack-form">
+            <div class="inline-two">
+              <input id="obsUrlInput" type="text" placeholder="ws://127.0.0.1:4455" value="ws://127.0.0.1:4455" />
+              <input id="obsPwInput" type="password" placeholder="OBS WebSocket Şifresi" />
+            </div>
+            <div class="inline-two">
+              <input id="obsBigGiftSceneInput" type="text" placeholder="Büyük Hediyede Sahne (opsiyonel)" />
+              <input id="obsBattleSceneInput" type="text" placeholder="Mic Battle Sahnesi (opsiyonel)" />
+            </div>
+            <label class="toggle-chip"><input type="checkbox" id="obsAllowCmdChk" /> <span>!sahne &lt;ad&gt; komutuna izin ver</span></label>
+            <div class="control-actions">
+              <button type="submit" class="btn btn-primary">OBS Bağlan</button>
+              <button type="button" id="obsSaveRulesBtn" class="btn btn-secondary">Kuralları Kaydet</button>
+              <button type="button" id="obsDisconnectBtn" class="btn btn-danger">OBS Kes</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2 data-i18n="overlayBuilderTitle">OBS Overlay Görsel Özelleştirici (URL Oluşturucu)</h2>
+            <span class="badge">overlay.html</span>
+          </div>
+          <div class="audio-controls">
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="stats" checked /> İstatistikler</label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="goals" checked /> Hedef Barı</label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="poll" checked /> Canlı Anket</label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="top" checked /> Top İzleyici</label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="leaderboard" checked /> Lider Tablosu</label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="chat" checked /> Sohbet</label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="alerts" checked /> Uyarılar</label>
+            <label class="toggle-chip"><input type="checkbox" id="ovTtsOpt" /> TTS (?tts=1)</label>
+            <label class="toggle-chip"><input type="checkbox" id="ovSoundOpt" /> Ses (?sound=1)</label>
+            <select id="ovThemeOpt">
+              <option value="dark">Tema: Koyu</option>
+              <option value="neon">Tema: Neon</option>
+              <option value="minimal">Tema: Minimal</option>
+            </select>
+          </div>
+          <div class="backend-form">
+            <input id="generatedOverlayUrl" type="url" readonly value="./overlay.html" />
+            <button type="button" id="copyOverlayUrlBtn" class="btn btn-secondary">URL Kopyala</button>
+            <a id="openGeneratedOverlayBtn" class="btn btn-primary" href="./overlay.html" target="_blank" rel="noopener noreferrer">Önizlemeyi Aç</a>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 3: CATALOG -->
     <section id="tab-catalog" class="tab-panel">
       <div class="card catalog-toolbar">
         <div class="catalog-stats">

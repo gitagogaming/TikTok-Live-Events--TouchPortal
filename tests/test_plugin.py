@@ -387,6 +387,55 @@ class TestPluginControls(unittest.TestCase):
         finally:
             plugin_main.STATE_OBSERVERS.pop()
 
+    def test_poll_giveaway_moderation_and_obs_rules(self):
+        from obs_client import compute_obs_auth
+
+        # Test OBS v5 SHA-256 auth helper
+        secret = compute_obs_auth("secret123", "salt456", "challenge789")
+        self.assertIsInstance(secret, str)
+        self.assertEqual(len(secret), 44)
+
+        client = plugin_main.TikTok_Client()
+        client.set_moderation(["spamword"], block_links=True)
+
+        u1 = types.SimpleNamespace(nickname="Alice", user_id=11, info=types.SimpleNamespace(followers=10, follow_role=0), avatar=types.SimpleNamespace(urls=[]))
+        u2 = types.SimpleNamespace(nickname="Bob", user_id=22, info=types.SimpleNamespace(followers=20, follow_role=0), avatar=types.SimpleNamespace(urls=[]))
+
+        # Start poll & giveaway
+        client.start_poll("Next?", "Valo", "CS2")
+        client.start_giveaway("!katil")
+
+        # Blocked messages should be filtered and NOT recorded
+        asyncio.run(client.on_comment(types.SimpleNamespace(user=u1, comment="check https://evil.example.com")))
+        asyncio.run(client.on_comment(types.SimpleNamespace(user=u1, comment="free spamword here")))
+        self.assertEqual(client.filtered_count, 2)
+        self.assertEqual(len(client.last_5_messages), 0)
+
+        # Poll votes (deduplicated per user)
+        asyncio.run(client.on_comment(types.SimpleNamespace(user=u1, comment="!1")))
+        asyncio.run(client.on_comment(types.SimpleNamespace(user=u1, comment="!2")))  # duplicate ignored
+        asyncio.run(client.on_comment(types.SimpleNamespace(user=u2, comment="2")))
+        poll = client.get_poll_state()
+        self.assertEqual(poll["option1Votes"], 1)
+        self.assertEqual(poll["option2Votes"], 1)
+        self.assertEqual(poll["totalVotes"], 2)
+
+        # Giveaway entries & winner draw
+        asyncio.run(client.on_comment(types.SimpleNamespace(user=u2, comment="!katil")))
+        self.assertEqual(client.get_giveaway_state()["entriesCount"], 1)
+        winner = client.draw_giveaway_winner()
+        self.assertIsNotNone(winner)
+        self.assertEqual(winner["name"], "Bob")
+
+        # OBS rule dispatch
+        client.obs.connected = True
+        with patch.object(client.obs, "switch_scene") as mock_switch:
+            client.obs.update_rules({"allowSceneCommand": True, "bigGiftScene": "VIPScene"})
+            client.obs.handle_tiktok_event("bigGift")
+            client.obs.handle_tiktok_event("chatCommand", "sahne", "Gaming")
+        self.assertEqual(mock_switch.call_count, 2)
+        client.obs.connected = False
+
     def test_notification_click_opens_release_url(self):
         plugin_main.latest_update_tag = "v1.0.5"
         with patch("main.webbrowser.open") as mock_open:
@@ -465,6 +514,46 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
             self.assertTrue(goals_res["ok"])
             self.assertEqual(goals_res["snapshot"]["goals"]["diamonds"]["target"], 2500)
             self.assertIn("leaderboard", goals_res["snapshot"])
+
+            poll_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/poll",
+                data=json.dumps({"action": "start", "question": "Game?", "option1": "A", "option2": "B"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(poll_req, timeout=5) as resp:
+                poll_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(poll_res["snapshot"]["poll"]["active"])
+
+            mod_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/moderation",
+                data=json.dumps({"blockedWords": "bad1, bad2", "blockLinks": True}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(mod_req, timeout=5) as resp:
+                mod_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(mod_res["snapshot"]["moderation"]["blockLinks"])
+
+            gw_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/giveaway",
+                data=json.dumps({"action": "start", "keyword": "!join"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(gw_req, timeout=5) as resp:
+                gw_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(gw_res["snapshot"]["giveaway"]["active"])
+
+            obs_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/obs",
+                data=json.dumps({"action": "rules", "rules": {"allowSceneCommand": True}}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(obs_req, timeout=5) as resp:
+                obs_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(obs_res["snapshot"]["obs"]["rules"]["allowSceneCommand"])
 
             clear_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/clear", data=b"{}", method="POST")
             with urllib.request.urlopen(clear_req, timeout=5) as resp:
