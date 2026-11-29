@@ -404,7 +404,12 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
                 overlay_html = resp.read().decode("utf-8")
             self.assertIn("OBS Overlay", overlay_html)
 
-            store.clear_events()
+            clear_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/clear", data=b"{}", method="POST")
+            with urllib.request.urlopen(clear_req, timeout=5) as resp:
+                cleared = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(cleared["ok"])
+            self.assertEqual(len(cleared["snapshot"]["events"]), 0)
+            self.assertEqual(cleared["snapshot"]["metrics"]["totalDiamonds"], "0")
             client.clear_session_states()
             cleared = store.snapshot()
             self.assertEqual(cleared["messages"], [])

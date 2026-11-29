@@ -383,6 +383,12 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
                 return
 
+            if path == "/api/clear":
+                store.clear_events()
+                store.client.clear_session_states()
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
             self._send_json({"ok": False, "error": "Not found"}, HTTPStatus.NOT_FOUND)
 
         def _handle_sse(self) -> None:

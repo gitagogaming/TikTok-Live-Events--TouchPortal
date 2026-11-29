@@ -39,6 +39,7 @@
     usernameInput: document.getElementById("usernameInput"),
     disconnectBtn: document.getElementById("disconnectBtn"),
     demoBtn: document.getElementById("demoBtn"),
+    clearSessionBtn: document.getElementById("clearSessionBtn"),
     overlayLink: document.getElementById("overlayLink"),
     exportJsonBtn: document.getElementById("exportJsonBtn"),
     exportCsvBtn: document.getElementById("exportCsvBtn"),
@@ -518,6 +519,39 @@
         showToast("Python sunucusu üzerinden demo olaylar gönderildi.");
       } else {
         showToast(data.error || "Demo olay gönderilemedi.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
+    }
+  });
+
+  els.clearSessionBtn.addEventListener("click", async () => {
+    if (!isLiveBackend) {
+      localDemoState.messages = [];
+      localDemoState.topViewers = [];
+      localDemoState.events = [];
+      localDemoState.lastError = "";
+      localDemoState.metrics = {
+        viewers: "0",
+        likes: "0",
+        followers: "0",
+        shareUrl: "",
+        totalDiamonds: "0",
+        commentsPerMin: "0",
+        likesPerMin: "0",
+      };
+      renderSnapshot(localDemoState);
+      showToast("Demo oturumu temizlendi.");
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/clear"), { method: "POST" });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        renderSnapshot(data.snapshot);
+        showToast("Oturum verileri temizlendi.");
+      } else {
+        showToast(data.error || "Oturum temizlenemedi.");
       }
     } catch {
       showToast("Sunucuyla iletişim kurulamadı.");

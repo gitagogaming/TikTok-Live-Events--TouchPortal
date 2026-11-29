@@ -2,7 +2,7 @@
   "plugin": {
     "id": "gitago.TikTokLive",
     "name": "TikTokLive Plugin",
-    "version": 105,
+    "version": 106,
     "sdk": 6,
     "configuration": {
       "colorDark": "#23272a",

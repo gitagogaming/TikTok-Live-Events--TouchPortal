@@ -1,6 +1,11 @@
+v106:
+- Improved TikTok connection error unwrapping (separating Connection Error, Offline, and Rate Limited states).
+- Registered TikTokLive runtime error listener and cleared last_error cleanly on disconnect.
+- Fixed stale avatar persistence when messages or users have no avatar.
+- Improved web dashboard reconnect handling, error toasts, and added one-click Session Clear (/api/clear).
+
 v105:
 - Added MoreShare, Envelope, Emote, Question, UserRankingUpdate, RankingUpdate, and MicBattle events.
 - Added TouchPortal actions: Set Username, Clear Chat & Session, and Trigger Test Event.
 - Added session Total Diamonds, Comments/min, Likes/min metrics and JSON/CSV export.
 - Added Web Dashboard, OBS Browser Source Overlay (docs/overlay.html), Docker/Render support, and GitHub Pages + CI/CD workflows.
-- Fixed lifecycle, thread shutdown, update checker, message history, gift streaks, and build scripts.
