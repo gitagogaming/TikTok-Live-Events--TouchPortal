@@ -1,11 +1,9 @@
-v106:
-- Improved TikTok connection error unwrapping (separating Connection Error, Offline, and Rate Limited states).
-- Registered TikTokLive runtime error listener and cleared last_error cleanly on disconnect.
-- Fixed stale avatar persistence when messages or users have no avatar.
-- Improved web dashboard reconnect handling, error toasts, and added one-click Session Clear (/api/clear).
+v107:
+- Added Live Goals (Diamonds, Followers, Likes targets & progress %) in TouchPortal, Web Dashboard, and OBS Overlay.
+- Added Chat Command (!command) parser with configurable cooldown and chatCommand.* states/event.
+- Added Big Gift threshold detection (bigGift.*) and Session Leaderboard (Top Gifters & Top Chatters).
+- Added Browser TTS (speechSynthesis) and Web Audio API alert chimes in Web Dashboard & OBS Overlay (?tts=1, ?sound=1).
+- Added TouchPortal settings to auto-start Web Dashboard, plus IntroMessage and LiveEnded events and updated Sample-Pages/TikTok-Live-v107-sample.tpz2.
 
-v105:
-- Added MoreShare, Envelope, Emote, Question, UserRankingUpdate, RankingUpdate, and MicBattle events.
-- Added TouchPortal actions: Set Username, Clear Chat & Session, and Trigger Test Event.
-- Added session Total Diamonds, Comments/min, Likes/min metrics and JSON/CSV export.
-- Added Web Dashboard, OBS Browser Source Overlay (docs/overlay.html), Docker/Render support, and GitHub Pages + CI/CD workflows.
+v106:
+- Improved TikTok connection error unwrapping, runtime error listener, avatar clearing, and /api/clear session reset.

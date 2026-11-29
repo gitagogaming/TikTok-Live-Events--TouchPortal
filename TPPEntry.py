@@ -1,4 +1,4 @@
-__version__ = 106
+__version__ = 107
 PLUGIN_ID = "gitago.TikTokLive"
 PLUGIN_NAME = "TikTokLive"
 PLUGIN_FOLDER = "TikTokLive"
@@ -31,6 +31,34 @@ TP_PLUGIN_SETTINGS = {
         'name': "Auto Connect",
         'type': "text",
         'default': "False",
+        'readOnly': False,
+        'value': None
+    },
+    'EnableWebDashboard': {
+        'name': "Enable Web Dashboard",
+        'type': "text",
+        'default': "False",
+        'readOnly': False,
+        'value': None
+    },
+    'WebDashboardPort': {
+        'name': "Web Dashboard Port",
+        'type': "text",
+        'default': "8080",
+        'readOnly': False,
+        'value': None
+    },
+    'BigGiftThreshold': {
+        'name': "Big Gift Diamond Threshold",
+        'type': "text",
+        'default': "100",
+        'readOnly': False,
+        'value': None
+    },
+    'CommandCooldown': {
+        'name': "Chat Command Cooldown (sec)",
+        'type': "text",
+        'default': "3",
         'readOnly': False,
         'value': None
     },
@@ -118,7 +146,23 @@ TP_PLUGIN_CATEGORIES = {
     "Top 5 Viewers": {
         'id': PLUGIN_ID + ".top_viewer",
         'name': "TikTokLive Top 5 Viewers",
-    }
+    },
+    "Live Goals": {
+        'id': PLUGIN_ID + ".goals",
+        'name': "TikTokLive Live Goals",
+    },
+    "Chat Command": {
+        'id': PLUGIN_ID + ".chatCommand",
+        'name': "TikTokLive Chat Command",
+    },
+    "Big Gift": {
+        'id': PLUGIN_ID + ".bigGift",
+        'name': "TikTokLive Big Gift",
+    },
+    "Stream Lifecycle": {
+        'id': PLUGIN_ID + ".streamLifecycle",
+        'name': "TikTokLive Stream Intro & End",
+    },
 }
 
 
@@ -185,9 +229,44 @@ TP_PLUGIN_ACTIONS = {
                 'type': "choice",
                 'label': "Event",
                 'default': "Comment",
-                "valueChoices": ["Comment", "Follower", "Like", "Gift", "Share"]
+                "valueChoices": ["Comment", "Follower", "Like", "Gift", "Share", "Command", "BigGift"]
             }
         }
+    },
+    'SetGoal': {
+        'category': "Live Goals",
+        'id': PLUGIN_ID + ".act.SetGoal",
+        'name': "TikTok | Set Live Goal",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Set target value for Diamonds, Followers, or Likes stream goal",
+        'format': "Set $[1] goal target to $[2]",
+        'data': {
+            'GoalType': {
+                'id': PLUGIN_ID + ".act.SetGoal.type",
+                'type': "choice",
+                'label': "Goal Type",
+                'default': "Diamonds",
+                "valueChoices": ["Diamonds", "Followers", "Likes"]
+            },
+            'Target': {
+                'id': PLUGIN_ID + ".act.SetGoal.target",
+                'type': "text",
+                'label': "Target",
+                'default': "1000"
+            }
+        }
+    },
+    'ResetLeaderboard': {
+        'category': "main",
+        'id': PLUGIN_ID + ".act.ResetLeaderboard",
+        'name': "TikTok | Reset Session Leaderboard",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Reset accumulated session top gifters and top chatters leaderboard",
+        'format': "Reset TikTok session leaderboard",
     },
 }
 
@@ -240,6 +319,188 @@ TP_PLUGIN_STATES = {
         'id': PLUGIN_ID + ".state.session.LikesPerMin",
         'desc': "TikTok | Session Likes Per Minute",
         'default': "0"
+    },
+    'Session Top Gifter': {
+        'category': "main",
+        'id': PLUGIN_ID + ".state.session.TopGifter",
+        'desc': "TikTok | Session Top Gifter",
+        'default': ""
+    },
+    'Session Top Gifter Diamonds': {
+        'category': "main",
+        'id': PLUGIN_ID + ".state.session.TopGifterDiamonds",
+        'desc': "TikTok | Session Top Gifter Diamonds",
+        'default': "0"
+    },
+    'Session Top Chatter': {
+        'category': "main",
+        'id': PLUGIN_ID + ".state.session.TopChatter",
+        'desc': "TikTok | Session Top Chatter",
+        'default': ""
+    },
+    'Session Top Chatter Count': {
+        'category': "main",
+        'id': PLUGIN_ID + ".state.session.TopChatterCount",
+        'desc': "TikTok | Session Top Chatter Messages",
+        'default': "0"
+    },
+
+    # Live Goals
+    'Goal Diamonds Target': {
+        'category': "Live Goals",
+        'id': PLUGIN_ID + ".state.goal.DiamondsTarget",
+        'desc': "TikTok | Goal: Diamonds Target",
+        'default': "1000"
+    },
+    'Goal Diamonds Progress': {
+        'category': "Live Goals",
+        'id': PLUGIN_ID + ".state.goal.DiamondsProgress",
+        'desc': "TikTok | Goal: Diamonds Progress (%)",
+        'default': "0"
+    },
+    'Goal Followers Target': {
+        'category': "Live Goals",
+        'id': PLUGIN_ID + ".state.goal.FollowersTarget",
+        'desc': "TikTok | Goal: Followers Target",
+        'default': "5000"
+    },
+    'Goal Followers Progress': {
+        'category': "Live Goals",
+        'id': PLUGIN_ID + ".state.goal.FollowersProgress",
+        'desc': "TikTok | Goal: Followers Progress (%)",
+        'default': "0"
+    },
+    'Goal Likes Target': {
+        'category': "Live Goals",
+        'id': PLUGIN_ID + ".state.goal.LikesTarget",
+        'desc': "TikTok | Goal: Likes Target",
+        'default': "10000"
+    },
+    'Goal Likes Progress': {
+        'category': "Live Goals",
+        'id': PLUGIN_ID + ".state.goal.LikesProgress",
+        'desc': "TikTok | Goal: Likes Progress (%)",
+        'default': "0"
+    },
+
+    # Chat Command
+    'Chat Command Trigger': {
+        'category': "Chat Command",
+        'id': PLUGIN_ID + ".state.chatCommand",
+        'desc': "TikTok | New Chat Command",
+        'default': ""
+    },
+    'Chat Command Name': {
+        'category': "Chat Command",
+        'id': PLUGIN_ID + ".state.chatCommand.Command",
+        'desc': "TikTok | Chat Command: Name",
+        'default': ""
+    },
+    'Chat Command Args': {
+        'category': "Chat Command",
+        'id': PLUGIN_ID + ".state.chatCommand.Args",
+        'desc': "TikTok | Chat Command: Arguments",
+        'default': ""
+    },
+    'Chat Command User': {
+        'category': "Chat Command",
+        'id': PLUGIN_ID + ".state.chatCommand.User",
+        'desc': "TikTok | Chat Command: User",
+        'default': ""
+    },
+    'Chat Command UserID': {
+        'category': "Chat Command",
+        'id': PLUGIN_ID + ".state.chatCommand.UserID",
+        'desc': "TikTok | Chat Command: UserID",
+        'default': ""
+    },
+
+    # Big Gift
+    'Big Gift Trigger': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift",
+        'desc': "TikTok | New Big Gift",
+        'default': ""
+    },
+    'Big Gift Name': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.Name",
+        'desc': "TikTok | Big Gift: Sender Name",
+        'default': ""
+    },
+    'Big Gift UserID': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.UserID",
+        'desc': "TikTok | Big Gift: Sender UserID",
+        'default': ""
+    },
+    'Big Gift Followers': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.Followers",
+        'desc': "TikTok | Big Gift: Sender Followers",
+        'default': ""
+    },
+    'Big Gift Avatar': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.Avatar",
+        'desc': "TikTok | Big Gift: Sender Avatar",
+        'default': ""
+    },
+    'Big Gift GiftID': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.GiftID",
+        'desc': "TikTok | Big Gift: Gift ID",
+        'default': ""
+    },
+    'Big Gift GiftName': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.GiftName",
+        'desc': "TikTok | Big Gift: Gift Name",
+        'default': ""
+    },
+    'Big Gift TotalGifts': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.TotalGifts",
+        'desc': "TikTok | Big Gift: Total Gifts",
+        'default': ""
+    },
+    'Big Gift DiamondCount': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.DiamondCount",
+        'desc': "TikTok | Big Gift: Diamond Count",
+        'default': ""
+    },
+    'Big Gift TotalDiamonds': {
+        'category': "Big Gift",
+        'id': PLUGIN_ID + ".state.bigGift.TotalDiamonds",
+        'desc': "TikTok | Big Gift: Total Diamonds",
+        'default': ""
+    },
+
+    # Stream Lifecycle (Intro & End)
+    'Intro Message Trigger': {
+        'category': "Stream Lifecycle",
+        'id': PLUGIN_ID + ".state.introMessage",
+        'desc': "TikTok | Intro Message",
+        'default': ""
+    },
+    'Intro Message Title': {
+        'category': "Stream Lifecycle",
+        'id': PLUGIN_ID + ".state.introMessage.Title",
+        'desc': "TikTok | Intro Message: Title",
+        'default': ""
+    },
+    'Intro Message Content': {
+        'category': "Stream Lifecycle",
+        'id': PLUGIN_ID + ".state.introMessage.Content",
+        'desc': "TikTok | Intro Message: Content",
+        'default': ""
+    },
+    'Live Ended Trigger': {
+        'category': "Stream Lifecycle",
+        'id': PLUGIN_ID + ".state.liveEnded",
+        'desc': "TikTok | Live Stream Ended",
+        'default': ""
     },
 
     # Like Extras
@@ -638,5 +899,45 @@ TP_PLUGIN_EVENTS = {
         'valueType': "choice",
         'valueChoices': ['True'],
         'valueStateId': PLUGIN_ID + ".state.micBattleUpdate",
+    },
+    "14": {
+        'id': PLUGIN_ID + ".event.chatCommand",
+        'name': "TikTok | Chat Command Received",
+        'category': "Chat Command",
+        'format': "When a chat command is received $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.chatCommand",
+    },
+    "15": {
+        'id': PLUGIN_ID + ".event.bigGift",
+        'name': "TikTok | Big Gift Received",
+        'category': "Big Gift",
+        'format': "When a big gift is received $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.bigGift",
+    },
+    "16": {
+        'id': PLUGIN_ID + ".event.introMessage",
+        'name': "TikTok | Intro Message",
+        'category': "Stream Lifecycle",
+        'format': "When stream intro message arrives $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.introMessage",
+    },
+    "17": {
+        'id': PLUGIN_ID + ".event.liveEnded",
+        'name': "TikTok | Live Stream Ended",
+        'category': "Stream Lifecycle",
+        'format': "When the TikTok live stream ends $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.liveEnded",
     },
 }

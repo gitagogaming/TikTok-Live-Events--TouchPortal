@@ -19,12 +19,20 @@
       commentsPerMin: "0",
       likesPerMin: "0",
     },
+    goals: {
+      diamonds: { current: 0, target: 1000, progress: 0 },
+      followers: { current: 0, target: 5000, progress: 0 },
+      likes: { current: 0, target: 10000, progress: 0 },
+    },
+    leaderboard: { topGifters: [], topChatters: [] },
     messages: [],
     topViewers: [],
     events: [],
   };
 
   let latestSnapshot = localDemoState;
+  let lastAudioEventKey = "";
+  let audioCtx = null;
 
   const els = {
     versionBadge: document.getElementById("pluginVersionBadge"),
@@ -53,6 +61,22 @@
     metricChannel: document.getElementById("metricChannel"),
     chatList: document.getElementById("chatList"),
     topViewersList: document.getElementById("topViewersList"),
+    goalDiamondsText: document.getElementById("goalDiamondsText"),
+    goalDiamondsBar: document.getElementById("goalDiamondsBar"),
+    goalFollowersText: document.getElementById("goalFollowersText"),
+    goalFollowersBar: document.getElementById("goalFollowersBar"),
+    goalLikesText: document.getElementById("goalLikesText"),
+    goalLikesBar: document.getElementById("goalLikesBar"),
+    goalsForm: document.getElementById("goalsForm"),
+    goalDiamondsInput: document.getElementById("goalDiamondsInput"),
+    goalFollowersInput: document.getElementById("goalFollowersInput"),
+    goalLikesInput: document.getElementById("goalLikesInput"),
+    ttsEnabledChk: document.getElementById("ttsEnabledChk"),
+    ttsCmdOnlyChk: document.getElementById("ttsCmdOnlyChk"),
+    soundEnabledChk: document.getElementById("soundEnabledChk"),
+    audioVolumeRange: document.getElementById("audioVolumeRange"),
+    topGiftersList: document.getElementById("topGiftersList"),
+    topChattersList: document.getElementById("topChattersList"),
     eventFeed: document.getElementById("eventFeed"),
     eventCounter: document.getElementById("eventCounter"),
     statCategories: document.getElementById("statCategories"),
@@ -97,6 +121,112 @@
     }
   }
 
+  function playAlertTone(kind) {
+    if (!els.soundEnabledChk?.checked) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const vol = Number(els.audioVolumeRange?.value || 0.6) * 0.22;
+      osc.type = kind === "bigGift" ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(kind === "bigGift" ? 880 : kind === "newFollower" ? 660 : 520, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(kind === "bigGift" ? 1320 : 780, audioCtx.currentTime + 0.18);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.26);
+    } catch {
+      // Ignore Web Audio restrictions
+    }
+  }
+
+  function speakText(text) {
+    if (!text || typeof window.speechSynthesis === "undefined") return;
+    try {
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = "tr-TR";
+      utt.volume = Number(els.audioVolumeRange?.value || 0.6);
+      window.speechSynthesis.speak(utt);
+    } catch {
+      // Ignore TTS failures
+    }
+  }
+
+  function handleAudioForEvents(events) {
+    const latest = events && events[0];
+    if (!latest) return;
+    const key = `${latest.time}|${latest.kind}|${latest.user}|${latest.summary}`;
+    if (key === lastAudioEventKey) return;
+    lastAudioEventKey = key;
+
+    if (["newFollower", "newGift", "bigGift", "micBattleStart", "newEnvelope"].includes(latest.kind)) {
+      playAlertTone(latest.kind);
+    }
+
+    if (els.ttsEnabledChk?.checked) {
+      const cmdOnly = Boolean(els.ttsCmdOnlyChk?.checked);
+      if (latest.kind === "chatCommand" && latest.summary.toLowerCase().startsWith("!tts ")) {
+        speakText(`${latest.user || "İzleyici"} diyor ki: ${latest.summary.slice(5)}`);
+      } else if (!cmdOnly && (latest.kind === "newComment" || latest.kind === "newQuestion")) {
+        speakText(`${latest.user || "İzleyici"}: ${latest.summary}`);
+      }
+    }
+  }
+
+  function renderGoals(goals) {
+    if (!goals) return;
+    const pairs = [
+      ["diamonds", els.goalDiamondsText, els.goalDiamondsBar, els.goalDiamondsInput],
+      ["followers", els.goalFollowersText, els.goalFollowersBar, els.goalFollowersInput],
+      ["likes", els.goalLikesText, els.goalLikesBar, els.goalLikesInput],
+    ];
+    pairs.forEach(([key, textEl, barEl, inputEl]) => {
+      const g = goals[key];
+      if (!g) return;
+      textEl.textContent = `${g.current} / ${g.target} (%${g.progress})`;
+      barEl.style.width = `${Math.min(100, Math.max(0, Number(g.progress || 0)))}%`;
+      if (document.activeElement !== inputEl && !inputEl.dataset.edited) {
+        inputEl.value = g.target;
+      }
+    });
+  }
+
+  function renderLeaderboard(lb) {
+    const gifters = lb?.topGifters || [];
+    const chatters = lb?.topChatters || [];
+
+    els.topGiftersList.innerHTML =
+      gifters.length > 0
+        ? gifters
+            .map(
+              (g, i) => `
+          <li class="top-item">
+            <span><strong>#${i + 1}</strong> ${escapeHtml(g.name)}</span>
+            <span class="badge">${escapeHtml(g.diamonds)} 💎</span>
+          </li>`
+            )
+            .join("")
+        : '<li class="empty-state">Hediye bekleniyor...</li>';
+
+    els.topChattersList.innerHTML =
+      chatters.length > 0
+        ? chatters
+            .map(
+              (c, i) => `
+          <li class="top-item">
+            <span><strong>#${i + 1}</strong> ${escapeHtml(c.name)}</span>
+            <span class="badge">${escapeHtml(c.messages)} mesaj</span>
+          </li>`
+            )
+            .join("")
+        : '<li class="empty-state">Mesaj bekleniyor...</li>';
+  }
+
   function renderSnapshot(snap) {
     latestSnapshot = snap;
     updateStatusBadge(snap.status);
@@ -107,6 +237,9 @@
     els.metricCpm.textContent = snap.metrics?.commentsPerMin ?? "0";
     els.metricLpm.textContent = snap.metrics?.likesPerMin ?? "0";
     els.metricChannel.textContent = snap.username || "—";
+    renderGoals(snap.goals);
+    renderLeaderboard(snap.leaderboard);
+    handleAudioForEvents(snap.events);
 
     if (snap.lastError) {
       els.errorBanner.textContent = `Son bağlantı bilgisi: ${snap.lastError}`;
@@ -206,6 +339,17 @@
     localDemoState.metrics.totalDiamonds = String(Number(localDemoState.metrics.totalDiamonds) + 3);
     localDemoState.metrics.commentsPerMin = String(Number(localDemoState.metrics.commentsPerMin) + 1);
     localDemoState.metrics.likesPerMin = String(Number(localDemoState.metrics.likesPerMin) + 15);
+    const dCur = Number(localDemoState.metrics.totalDiamonds);
+    const fCur = Number(localDemoState.metrics.followers);
+    const lCur = Number(localDemoState.metrics.likes);
+    localDemoState.goals.diamonds.current = dCur;
+    localDemoState.goals.diamonds.progress = Math.min(100, Math.floor((dCur / localDemoState.goals.diamonds.target) * 100));
+    localDemoState.goals.followers.current = fCur;
+    localDemoState.goals.followers.progress = Math.min(100, Math.floor((fCur / localDemoState.goals.followers.target) * 100));
+    localDemoState.goals.likes.current = lCur;
+    localDemoState.goals.likes.progress = Math.min(100, Math.floor((lCur / localDemoState.goals.likes.target) * 100));
+    localDemoState.leaderboard.topGifters = [{ name: user, diamonds: dCur }];
+    localDemoState.leaderboard.topChatters = [{ name: user, messages: localDemoState.messages.length }];
 
     localDemoState.messages.push({ slot: 0, username: user, message: comment, avatar: "" });
     if (localDemoState.messages.length > 5) localDemoState.messages.shift();
@@ -540,6 +684,13 @@
         commentsPerMin: "0",
         likesPerMin: "0",
       };
+      localDemoState.goals.diamonds.current = 0;
+      localDemoState.goals.diamonds.progress = 0;
+      localDemoState.goals.followers.current = 0;
+      localDemoState.goals.followers.progress = 0;
+      localDemoState.goals.likes.current = 0;
+      localDemoState.goals.likes.progress = 0;
+      localDemoState.leaderboard = { topGifters: [], topChatters: [] };
       renderSnapshot(localDemoState);
       showToast("Demo oturumu temizlendi.");
       return;
@@ -552,6 +703,49 @@
         showToast("Oturum verileri temizlendi.");
       } else {
         showToast(data.error || "Oturum temizlenemedi.");
+      }
+    } catch {
+      showToast("Sunucuyla iletişim kurulamadı.");
+    }
+  });
+
+  [els.goalDiamondsInput, els.goalFollowersInput, els.goalLikesInput].forEach((inp) => {
+    inp.addEventListener("input", () => {
+      inp.dataset.edited = "1";
+    });
+  });
+
+  els.goalsForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      diamonds: Math.max(1, Number(els.goalDiamondsInput.value || 1000)),
+      followers: Math.max(1, Number(els.goalFollowersInput.value || 5000)),
+      likes: Math.max(1, Number(els.goalLikesInput.value || 10000)),
+    };
+    if (!isLiveBackend) {
+      localDemoState.goals.diamonds.target = payload.diamonds;
+      localDemoState.goals.diamonds.progress = Math.min(100, Math.floor((localDemoState.goals.diamonds.current / payload.diamonds) * 100));
+      localDemoState.goals.followers.target = payload.followers;
+      localDemoState.goals.followers.progress = Math.min(100, Math.floor((localDemoState.goals.followers.current / payload.followers) * 100));
+      localDemoState.goals.likes.target = payload.likes;
+      localDemoState.goals.likes.progress = Math.min(100, Math.floor((localDemoState.goals.likes.current / payload.likes) * 100));
+      renderSnapshot(localDemoState);
+      showToast("Demo hedefleri güncellendi.");
+      return;
+    }
+    try {
+      const resp = await fetch(apiUrl("/api/goals"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.snapshot) {
+        [els.goalDiamondsInput, els.goalFollowersInput, els.goalLikesInput].forEach((i) => delete i.dataset.edited);
+        renderSnapshot(data.snapshot);
+        showToast("Yayın hedefleri güncellendi.");
+      } else {
+        showToast(data.error || "Hedefler güncellenemedi.");
       }
     } catch {
       showToast("Sunucuyla iletişim kurulamadı.");

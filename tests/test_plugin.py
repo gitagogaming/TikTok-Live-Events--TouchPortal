@@ -337,6 +337,56 @@ class TestPluginControls(unittest.TestCase):
 
         self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.message_1.Avatar", ""), emitted)
 
+    def test_goals_commands_big_gift_leaderboard_and_lifecycle(self):
+        emitted = []
+        plugin_main.STATE_OBSERVERS.append(lambda sid, val: emitted.append((sid, val)))
+        try:
+            plugin_main.tk.clear_session_states()
+            plugin_main.onAction({
+                "actionId": f"{TPPEntry.PLUGIN_ID}.act.SetGoal",
+                "data": [{"value": "Diamonds"}, {"value": "200"}],
+            })
+            self.assertEqual(plugin_main.tk.goals["Diamonds"], 200)
+
+            user = types.SimpleNamespace(
+                nickname="VIPViewer",
+                user_id=777,
+                info=types.SimpleNamespace(followers=500, follow_role=1),
+                avatar=types.SimpleNamespace(urls=[]),
+            )
+            asyncio.run(plugin_main.tk.on_comment(types.SimpleNamespace(user=user, comment="!tts selam dunya")))
+            self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.chatCommand.Command", "tts"), emitted)
+            self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.chatCommand.Args", "selam dunya"), emitted)
+
+            # Big Gift >= 100 diamonds
+            asyncio.run(
+                plugin_main.tk.on_gift(
+                    types.SimpleNamespace(
+                        user=user,
+                        gift=types.SimpleNamespace(
+                            id=999,
+                            count=1,
+                            repeat_end=1,
+                            info=types.SimpleNamespace(type=1, name="Galaxy", diamond_count=100),
+                        ),
+                    )
+                )
+            )
+            self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.bigGift.GiftName", "Galaxy"), emitted)
+            self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.goal.DiamondsProgress", "50"), emitted)
+            self.assertEqual(plugin_main.tk.session_gifters.get("VIPViewer"), 100)
+
+            asyncio.run(plugin_main.tk.on_intro_message(types.SimpleNamespace(title="Welcome", content="Enjoy!")))
+            self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.introMessage.Title", "Welcome"), emitted)
+
+            asyncio.run(plugin_main.tk.on_live_end(types.SimpleNamespace()))
+            self.assertIn((f"{TPPEntry.PLUGIN_ID}.state.liveEnded", "True"), emitted)
+
+            plugin_main.onAction({"actionId": f"{TPPEntry.PLUGIN_ID}.act.ResetLeaderboard", "data": []})
+            self.assertEqual(plugin_main.tk.session_gifters, {})
+        finally:
+            plugin_main.STATE_OBSERVERS.pop()
+
     def test_notification_click_opens_release_url(self):
         plugin_main.latest_update_tag = "v1.0.5"
         with patch("main.webbrowser.open") as mock_open:
@@ -403,6 +453,18 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/overlay.html", timeout=5) as resp:
                 overlay_html = resp.read().decode("utf-8")
             self.assertIn("OBS Overlay", overlay_html)
+
+            goals_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/goals",
+                data=json.dumps({"diamonds": 2500}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(goals_req, timeout=5) as resp:
+                goals_res = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(goals_res["ok"])
+            self.assertEqual(goals_res["snapshot"]["goals"]["diamonds"]["target"], 2500)
+            self.assertIn("leaderboard", goals_res["snapshot"])
 
             clear_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/clear", data=b"{}", method="POST")
             with urllib.request.urlopen(clear_req, timeout=5) as resp:

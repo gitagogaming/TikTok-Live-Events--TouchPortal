@@ -1,6 +1,6 @@
 {
   "sdk": 6,
-  "version": 106,
+  "version": 107,
   "name": "TikTokLive Plugin",
   "id": "gitago.TikTokLive",
   "configuration": {
@@ -82,10 +82,21 @@
                 "Follower",
                 "Like",
                 "Gift",
-                "Share"
+                "Share",
+                "Command",
+                "BigGift"
               ]
             }
           ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.ResetLeaderboard",
+          "name": "TikTok | Reset Session Leaderboard",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Reset accumulated session top gifters and top chatters leaderboard",
+          "format": "Reset TikTok session leaderboard",
+          "tryInline": true
         }
       ],
       "states": [
@@ -135,6 +146,30 @@
           "id": "gitago.TikTokLive.state.session.LikesPerMin",
           "type": "text",
           "desc": "TikTok | Session Likes Per Minute",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopGifter",
+          "type": "text",
+          "desc": "TikTok | Session Top Gifter",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopGifterDiamonds",
+          "type": "text",
+          "desc": "TikTok | Session Top Gifter Diamonds",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopChatter",
+          "type": "text",
+          "desc": "TikTok | Session Top Chatter",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopChatterCount",
+          "type": "text",
+          "desc": "TikTok | Session Top Chatter Messages",
           "default": "0"
         }
       ],
@@ -1211,6 +1246,268 @@
       ],
       "events": [],
       "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.goals",
+      "name": "TikTokLive Live Goals",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.SetGoal",
+          "name": "TikTok | Set Live Goal",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Set target value for Diamonds, Followers, or Likes stream goal",
+          "format": "Set {$gitago.TikTokLive.act.SetGoal.type$} goal target to {$gitago.TikTokLive.act.SetGoal.target$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SetGoal.type",
+              "type": "choice",
+              "label": "Goal Type",
+              "default": "Diamonds",
+              "valueChoices": [
+                "Diamonds",
+                "Followers",
+                "Likes"
+              ]
+            },
+            {
+              "id": "gitago.TikTokLive.act.SetGoal.target",
+              "type": "text",
+              "label": "Target",
+              "default": "1000"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.goal.DiamondsTarget",
+          "type": "text",
+          "desc": "TikTok | Goal: Diamonds Target",
+          "default": "1000"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.DiamondsProgress",
+          "type": "text",
+          "desc": "TikTok | Goal: Diamonds Progress (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.FollowersTarget",
+          "type": "text",
+          "desc": "TikTok | Goal: Followers Target",
+          "default": "5000"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.FollowersProgress",
+          "type": "text",
+          "desc": "TikTok | Goal: Followers Progress (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.LikesTarget",
+          "type": "text",
+          "desc": "TikTok | Goal: Likes Target",
+          "default": "10000"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.LikesProgress",
+          "type": "text",
+          "desc": "TikTok | Goal: Likes Progress (%)",
+          "default": "0"
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.chatCommand",
+      "name": "TikTokLive Chat Command",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.chatCommand",
+          "type": "text",
+          "desc": "TikTok | New Chat Command",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.Command",
+          "type": "text",
+          "desc": "TikTok | Chat Command: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.Args",
+          "type": "text",
+          "desc": "TikTok | Chat Command: Arguments",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.User",
+          "type": "text",
+          "desc": "TikTok | Chat Command: User",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.UserID",
+          "type": "text",
+          "desc": "TikTok | Chat Command: UserID",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.chatCommand",
+          "name": "TikTok | Chat Command Received",
+          "format": "When a chat command is received $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.chatCommand"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.bigGift",
+      "name": "TikTokLive Big Gift",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.bigGift",
+          "type": "text",
+          "desc": "TikTok | New Big Gift",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.Name",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.UserID",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.Followers",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.Avatar",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.GiftID",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Gift ID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.GiftName",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Gift Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.TotalGifts",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Total Gifts",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.DiamondCount",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Diamond Count",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.TotalDiamonds",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Total Diamonds",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.bigGift",
+          "name": "TikTok | Big Gift Received",
+          "format": "When a big gift is received $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.bigGift"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.streamLifecycle",
+      "name": "TikTokLive Stream Intro & End",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.introMessage",
+          "type": "text",
+          "desc": "TikTok | Intro Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.introMessage.Title",
+          "type": "text",
+          "desc": "TikTok | Intro Message: Title",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.introMessage.Content",
+          "type": "text",
+          "desc": "TikTok | Intro Message: Content",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.liveEnded",
+          "type": "text",
+          "desc": "TikTok | Live Stream Ended",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.introMessage",
+          "name": "TikTok | Intro Message",
+          "format": "When stream intro message arrives $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.introMessage"
+        },
+        {
+          "id": "gitago.TikTokLive.event.liveEnded",
+          "name": "TikTok | Live Stream Ended",
+          "format": "When the TikTok live stream ends $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.liveEnded"
+        }
+      ],
+      "connectors": []
     }
   ],
   "settings": [
@@ -1224,6 +1521,30 @@
       "name": "Auto Connect",
       "type": "text",
       "default": "False",
+      "readOnly": false
+    },
+    {
+      "name": "Enable Web Dashboard",
+      "type": "text",
+      "default": "False",
+      "readOnly": false
+    },
+    {
+      "name": "Web Dashboard Port",
+      "type": "text",
+      "default": "8080",
+      "readOnly": false
+    },
+    {
+      "name": "Big Gift Diamond Threshold",
+      "type": "text",
+      "default": "100",
+      "readOnly": false
+    },
+    {
+      "name": "Chat Command Cooldown (sec)",
+      "type": "text",
+      "default": "3",
       "readOnly": false
     }
   ]

@@ -24,15 +24,20 @@ Connect to a TikTok Live Stream & Receive Events and Full Chat Details
 ## Settings & Actions
 - **TikTok Username:** Target TikTok creator username.
 - **Auto Connect:** Set to `True` to automatically connect when TouchPortal starts.
+- **Enable Web Dashboard / Web Dashboard Port:** Set `Enable Web Dashboard` to `True` to automatically start the live web dashboard & OBS overlay on the configured port (default `8080`) when TouchPortal starts.
+- **Big Gift Diamond Threshold / Chat Command Cooldown (sec):** Configure minimum diamonds for `Big Gift` alerts (default `100`) and per-command cooldown in seconds (default `3`).
 - **Actions:**
   - `TikTok | Connect / Disconnect`
   - `TikTok | Set Username`
   - `TikTok | Clear Chat & Session`
-  - `TikTok | Trigger Test Event`
+  - `TikTok | Trigger Test Event` (`Comment`, `Follower`, `Like`, `Gift`, `Share`, `Command`, `BigGift`)
+  - `TikTok | Set Live Goal` (`Diamonds`, `Followers`, `Likes`)
+  - `TikTok | Reset Session Leaderboard`
 
 ## Web Paneli, OBS Overlay & Bulut (Docker / Render)
-- **Canlı Web Paneli:** `python3 web_server.py --port 8080` (veya TouchPortal ile birlikte `python3 main.py --web`) ile başlatılır; canlı sohbet, Top 5 izleyici, oturum elmas/yorum-hızı/beğeni-hızı istatistikleri, SSE event akışı ve JSON/CSV dışa aktarım sunar.
-- **OBS Browser Source Overlay (`docs/overlay.html`):** Şeffaf arka planlı OBS yayın ekranı (`?hide=chat|top|stats|alerts`, `?backend=https://...`, `?demo=1` parametrelerini destekler).
+- **Canlı Web Paneli:** `python3 web_server.py --port 8080` (veya TouchPortal ile birlikte `python3 main.py --web`) ile başlatılır; canlı sohbet, Top 5 izleyici, yayın hedefleri (Live Goals), oturum lider tablosu (En Çok Elmas / En Çok Mesaj), tarayıcı içi TTS & uyarı sesleri, oturum elmas/yorum-hızı/beğeni-hızı istatistikleri, SSE event akışı ve JSON/CSV dışa aktarım sunar.
+- **OBS Browser Source Overlay (`docs/overlay.html`):** Şeffaf arka planlı OBS yayın ekranı (`?hide=chat|top|stats|alerts|goals|leaderboard`, `?tts=1`, `?sound=1`, `?backend=https://...`, `?demo=1` parametrelerini destekler).
+- **Örnek TouchPortal Sayfası:** `Sample-Pages/TikTok-Live-v107-sample.tpz2` ile yeni aksiyon ve state'leri TouchPortal'a tek tıkla içe aktarabilirsiniz.
 - **GitHub Pages (`docs/`):** Statik katalog + Demo Simülatörü sunar; "Uzak Python Sunucusu URL" alanıyla çalışan bir `web_server.py` örneğine doğrudan bağlanabilir.
 - **Docker / Render:** `Dockerfile` ve `render.yaml` ile bulut sunucularında tek komutla çalıştırılabilir (`docker build -t tiktok-live-web . && docker run -p 8080:8080 tiktok-live-web`).
 
