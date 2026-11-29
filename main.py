@@ -236,6 +236,17 @@ class TikTok_Client:
         self.block_links: bool = False
         self.filtered_count: int = 0
 
+        # Automation, Slow Mode, Welcome & Discord Webhook
+        self.slow_mode_sec: int = 0
+        self._user_last_comment: Dict[str, float] = {}
+        self.welcome_enabled: bool = False
+        self.welcome_template: str = "Hoş geldin {user}!"
+        self.discord_webhook_url: str = ""
+        self.discord_notify_live: bool = True
+        self.discord_notify_big_gift: bool = True
+        self.discord_notify_summary: bool = True
+        self.webhook_status: str = "Not Configured"
+
         # Direct OBS WebSocket v5 client
         self.obs = OBSWebSocketClient(on_status_change=self._on_obs_status)
 
@@ -577,6 +588,117 @@ class TikTok_Client:
                 red["status"] = "done"
                 return red
         return None
+
+    # --- Automation: Slow Mode, Welcome, Discord Webhook & Backup --- #
+    def set_slow_mode(self, seconds: int) -> int:
+        self.slow_mode_sec = max(0, int(seconds or 0))
+        _safe_update_state(f"{PLUGIN_ID}.state.chat.SlowModeSec", self.slow_mode_sec)
+        return self.slow_mode_sec
+
+    def set_automation_config(self, cfg: Dict[str, object]) -> Dict[str, object]:
+        if "slowModeSec" in cfg:
+            self.set_slow_mode(int(cfg.get("slowModeSec") or 0))
+        if "welcomeEnabled" in cfg:
+            self.welcome_enabled = bool(cfg.get("welcomeEnabled"))
+        if "welcomeTemplate" in cfg and str(cfg.get("welcomeTemplate") or "").strip():
+            self.welcome_template = str(cfg.get("welcomeTemplate")).strip()
+        if "discordWebhookUrl" in cfg:
+            url = str(cfg.get("discordWebhookUrl") or "").strip()
+            self.discord_webhook_url = url
+            self.webhook_status = "Ready" if url else "Not Configured"
+            _safe_update_state(f"{PLUGIN_ID}.state.automation.WebhookStatus", self.webhook_status)
+        if "discordNotifyLive" in cfg:
+            self.discord_notify_live = bool(cfg.get("discordNotifyLive"))
+        if "discordNotifyBigGift" in cfg:
+            self.discord_notify_big_gift = bool(cfg.get("discordNotifyBigGift"))
+        if "discordNotifySummary" in cfg:
+            self.discord_notify_summary = bool(cfg.get("discordNotifySummary"))
+        return self.get_automation_state()
+
+    def get_automation_state(self) -> Dict[str, object]:
+        return {
+            "slowModeSec": self.slow_mode_sec,
+            "welcomeEnabled": self.welcome_enabled,
+            "welcomeTemplate": self.welcome_template,
+            "discordConfigured": bool(self.discord_webhook_url),
+            "discordNotifyLive": self.discord_notify_live,
+            "discordNotifyBigGift": self.discord_notify_big_gift,
+            "discordNotifySummary": self.discord_notify_summary,
+            "webhookStatus": self.webhook_status,
+        }
+
+    def send_discord_webhook(self, message: str, title: str = "", color: int = 0x25F4EE, blocking: bool = False) -> bool:
+        url = (self.discord_webhook_url or "").strip()
+        if not url or not message:
+            return False
+
+        def _post():
+            try:
+                payload: Dict[str, object] = {"content": message} if not title else {
+                    "embeds": [{"title": title, "description": message, "color": color}]
+                }
+                resp = requests.post(url, json=payload, timeout=5)
+                if 200 <= resp.status_code < 300:
+                    self.webhook_status = "OK"
+                else:
+                    self.webhook_status = f"HTTP {resp.status_code}"
+            except Exception as exc:
+                self.webhook_status = f"Error: {exc}"
+            _safe_update_state(f"{PLUGIN_ID}.state.automation.WebhookStatus", self.webhook_status)
+
+        if blocking:
+            _post()
+            return self.webhook_status == "OK"
+        threading.Thread(target=_post, daemon=True).start()
+        return True
+
+    def trigger_welcome(self, nickname: str) -> None:
+        if not self.welcome_enabled or not nickname:
+            return
+        msg = self.welcome_template.replace("{user}", nickname)
+        _safe_update_state(f"{PLUGIN_ID}.state.automation.LastWelcomeUser", nickname)
+        self.trigger_bool_event("welcomeTriggered")
+        self.last_custom_alert = {
+            "kind": "welcome",
+            "title": f"👋 {nickname}",
+            "text": msg,
+            "seq": int(self.last_custom_alert.get("seq", 0)) + 1,
+        }
+
+    def export_config_backup(self) -> Dict[str, object]:
+        backup = self.db.export_backup()
+        backup["settings"] = {
+            "goals": dict(self.goals),
+            "wheelItems": list(self.wheel_items),
+            "moderation": self.get_moderation_state(),
+            "automation": {
+                "slowModeSec": self.slow_mode_sec,
+                "welcomeEnabled": self.welcome_enabled,
+                "welcomeTemplate": self.welcome_template,
+                "discordNotifyLive": self.discord_notify_live,
+                "discordNotifyBigGift": self.discord_notify_big_gift,
+                "discordNotifySummary": self.discord_notify_summary,
+            },
+        }
+        return backup
+
+    def import_config_backup(self, data: Dict[str, object]) -> Dict[str, object]:
+        counts = self.db.import_backup(data)
+        settings = data.get("settings") or {}
+        if isinstance(settings, dict):
+            goals = settings.get("goals") or {}
+            for k in ("Diamonds", "Followers", "Likes"):
+                if k in goals:
+                    self.set_goal(k, int(goals[k]))
+            if settings.get("wheelItems"):
+                self.set_wheel_items(list(settings["wheelItems"]))
+            mod = settings.get("moderation") or {}
+            if isinstance(mod, dict) and ("blockedWords" in mod or "blockLinks" in mod):
+                self.set_moderation(mod.get("blockedWords") or [], bool(mod.get("blockLinks")))
+            auto = settings.get("automation") or {}
+            if isinstance(auto, dict) and auto:
+                self.set_automation_config(auto)
+        return counts
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
@@ -1112,10 +1234,18 @@ class TikTok_Client:
                 await self.update_userStates(user, "bigGift")
                 self.trigger_bool_event("bigGift")
                 self.obs.handle_tiktok_event("bigGift")
+                if self.discord_webhook_url and self.discord_notify_big_gift:
+                    nick = getattr(user, "nickname", "") if user else "Viewer"
+                    self.send_discord_webhook(
+                        f"**{nick}** {count_val}x **{gift_name}** ({total_gift_diamonds} 💎) gönderdi!",
+                        title="💎 Büyük Hediye!",
+                        color=0xFE2C55,
+                    )
 
         elif eventType == "Follower":
             total_followers_val = getattr(event, "total_followers", "")
-            self._award_loyalty(getattr(event, "user", None), 25)
+            f_user = getattr(event, "user", None)
+            self._award_loyalty(f_user, 25)
             try:
                 if str(total_followers_val).strip() != "":
                     self.current_followers = max(self.current_followers, int(total_followers_val))
@@ -1123,8 +1253,10 @@ class TikTok_Client:
                 pass
             _safe_update_state(f"{PLUGIN_ID}.state.follower_count", total_followers_val)
             self._update_goal_progress()
-            await self.update_userStates(getattr(event, "user", None), "newFollower")
+            await self.update_userStates(f_user, "newFollower")
             self.trigger_bool_event("newFollower")
+            if f_user is not None:
+                self.trigger_welcome(getattr(f_user, "nickname", "") or "")
 
         elif eventType == "Share":
             self._award_loyalty(getattr(event, "user", None), 15)
@@ -1304,6 +1436,12 @@ class TikTok_Client:
         self.session_started_at = time.time()
         self.set_status("Connected")
         self.start_timer_loop()
+        if self.discord_webhook_url and self.discord_notify_live:
+            self.send_discord_webhook(
+                f"**{self.Username or 'Creator'}** TikTok Live yayını başladı!",
+                title="🔴 Yayın Başladı!",
+                color=0x57AD72,
+            )
         if self.tiktok:
             try:
                 room_info = getattr(self.tiktok, "room_info", None)
@@ -1332,7 +1470,13 @@ class TikTok_Client:
         self._stop_event.set()
         self.stop_timer_loop()
         if self.peak_viewers > 0 or self.total_messages > 0 or self.total_diamonds > 0:
-            self.save_current_session()
+            saved_s = self.save_current_session()
+            if self.discord_webhook_url and self.discord_notify_summary:
+                self.send_discord_webhook(
+                    f"Kanal: **{saved_s['channel']}** · Zirve İzleyici: **{saved_s['peakViewers']}** · Elmas: **{saved_s['totalDiamonds']} 💎** · Mesaj: **{saved_s['totalMessages']}**",
+                    title="📊 Yayın Özeti",
+                    color=0x25F4EE,
+                )
         self.set_status("Stream Ended")
         self.trigger_bool_event("liveEnded")
         if self.tiktok:
@@ -1363,6 +1507,17 @@ class TikTok_Client:
             _safe_update_state(f"{PLUGIN_ID}.state.moderation.FilteredCount", self.filtered_count)
             g_log.debug(f"Blocked comment from {nickname}")
             return
+
+        if self.slow_mode_sec > 0:
+            ukey = str(getattr(user, "user_id", "") or nickname or "")
+            if ukey:
+                now_m = time.monotonic()
+                prev_m = self._user_last_comment.get(ukey)
+                if prev_m is not None and (now_m - prev_m < self.slow_mode_sec):
+                    self.filtered_count += 1
+                    _safe_update_state(f"{PLUGIN_ID}.state.moderation.FilteredCount", self.filtered_count)
+                    return
+                self._user_last_comment[ukey] = now_m
 
         self._record_poll_vote(user, comment)
         self._record_giveaway_entry(user, comment)
@@ -1795,6 +1950,20 @@ def onAction(data):
 
     elif action_id == f"{PLUGIN_ID}.act.ProcessNextReward":
         tk.process_next_redemption()
+
+    elif action_id == f"{PLUGIN_ID}.act.SetSlowMode":
+        if action_data:
+            try:
+                sec = int(action_data[0].get("value") or 0)
+            except (TypeError, ValueError):
+                sec = 0
+            tk.set_slow_mode(sec)
+
+    elif action_id == f"{PLUGIN_ID}.act.SendDiscordWebhook":
+        if action_data:
+            msg = (action_data[0].get("value") or "").strip()
+            if msg:
+                tk.send_discord_webhook(msg, title="📢 Streamer Duyurusu")
 
 
 # Shutdown handler

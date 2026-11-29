@@ -1,3 +1,9 @@
+v140:
+- Added JSON Settings Backup & Restore (GET /api/backup.json, POST /api/restore, SQLite export_backup/import_backup) and optional API Token security (--auth-token / TIKTOK_DASHBOARD_TOKEN / POST /api/auth).
+- Added Discord Webhook alerts (Stream Start, Big Gift, Stream Summary, and custom TP/Dashboard SendDiscordWebhook action).
+- Added Per-User Chat Slow Mode (SetSlowMode TP action & Dashboard control) and Automatic Follower Welcome alerts (welcomeTriggered TP event & overlay banner).
+- Added OBS Overlay Audio Mixer (?volume=0.0..1.0, ?ttsrate=0.6..1.6), moderator/follower chat badges, and Web Dashboard inline live OBS Overlay preview iframe.
+
 v130:
 - Added Wheel of Fortune (!cark / !wheel, Dashboard spin & slice editor, animated OBS Overlay wheel modal, and TouchPortal SpinWheel action/event).
 - Added SQLite Loyalty Rewards Shop (!odul / !redeem, atomic point deduction, pending redemption queue, OBS scene triggers, and ProcessNextReward TP action).

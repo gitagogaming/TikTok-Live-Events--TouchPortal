@@ -1,4 +1,4 @@
-__version__ = 130
+__version__ = 140
 PLUGIN_ID = "gitago.TikTokLive"
 PLUGIN_NAME = "TikTokLive"
 PLUGIN_FOLDER = "TikTokLive"
@@ -233,6 +233,10 @@ TP_PLUGIN_CATEGORIES = {
     "Wheel & Rewards": {
         'id': PLUGIN_ID + ".wheelRewards",
         'name': "TikTokLive Wheel & Rewards Shop",
+    },
+    "Automation & Webhooks": {
+        'id': PLUGIN_ID + ".automation",
+        'name': "TikTokLive Automation & Webhooks",
     },
 }
 
@@ -562,6 +566,42 @@ TP_PLUGIN_ACTIONS = {
         'tryInline': True,
         "description": "Mark the oldest pending loyalty reward redemption as completed",
         'format': "Mark next pending reward as done",
+    },
+    'SetSlowMode': {
+        'category': "Automation & Webhooks",
+        'id': PLUGIN_ID + ".act.SetSlowMode",
+        'name': "TikTok | Set Chat Slow Mode",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Set per-user chat slow mode interval in seconds (0 = disabled)",
+        'format': "Set chat slow mode to $[1] sec",
+        'data': {
+            'Seconds': {
+                'id': PLUGIN_ID + ".act.SetSlowMode.seconds",
+                'type': "text",
+                'label': "Seconds",
+                'default': "5"
+            }
+        }
+    },
+    'SendDiscordWebhook': {
+        'category': "Automation & Webhooks",
+        'id': PLUGIN_ID + ".act.SendDiscordWebhook",
+        'name': "TikTok | Send Discord Webhook Message",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Send a custom message to the configured Discord Webhook URL",
+        'format': "Send Discord webhook message: $[1]",
+        'data': {
+            'Message': {
+                'id': PLUGIN_ID + ".act.SendDiscordWebhook.message",
+                'type': "text",
+                'label': "Message",
+                'default': "Yayın başladı! Gelin sohbete!"
+            }
+        }
     },
 }
 
@@ -1271,6 +1311,30 @@ TP_PLUGIN_STATES = {
         'desc': "TikTok | Reward Redeemed Trigger",
         'default': "False"
     },
+    'Chat Slow Mode Sec': {
+        'category': "Automation & Webhooks",
+        'id': PLUGIN_ID + ".state.chat.SlowModeSec",
+        'desc': "TikTok | Chat Slow Mode (sec)",
+        'default': "0"
+    },
+    'Automation Webhook Status': {
+        'category': "Automation & Webhooks",
+        'id': PLUGIN_ID + ".state.automation.WebhookStatus",
+        'desc': "TikTok | Discord Webhook Status",
+        'default': "Not Configured"
+    },
+    'Automation Last Welcome User': {
+        'category': "Automation & Webhooks",
+        'id': PLUGIN_ID + ".state.automation.LastWelcomeUser",
+        'desc': "TikTok | Welcome: Last User",
+        'default': ""
+    },
+    'Welcome Trigger': {
+        'category': "Automation & Webhooks",
+        'id': PLUGIN_ID + ".state.welcomeTriggered",
+        'desc': "TikTok | Welcome Notification Trigger",
+        'default': "False"
+    },
 }
 
 
@@ -1602,5 +1666,15 @@ TP_PLUGIN_EVENTS = {
         'valueType': "choice",
         'valueChoices': ['True'],
         'valueStateId': PLUGIN_ID + ".state.rewardRedeemed",
+    },
+    "27": {
+        'id': PLUGIN_ID + ".event.welcomeTriggered",
+        'name': "TikTok | Viewer Welcome Triggered",
+        'category': "Automation & Webhooks",
+        'format': "When an automatic viewer welcome fires $val ",
+        'type': "communicate",
+        'valueType': "choice",
+        'valueChoices': ['True'],
+        'valueStateId': PLUGIN_ID + ".state.welcomeTriggered",
     },
 }

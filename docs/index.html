@@ -13,7 +13,7 @@
       <img src="./TikTokLive.png" alt="TikTokLive" class="brand-logo" />
       <div>
         <h1>TikTok Live Events</h1>
-        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v130</span></p>
+        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v140</span></p>
       </div>
     </div>
     <div class="status-cluster">
@@ -73,6 +73,17 @@
           />
           <button type="submit" class="btn btn-secondary" data-i18n="connectServerBtn">Sunucuya Bağlan</button>
           <button type="button" id="clearBackendBtn" class="btn btn-ghost hidden" data-i18n="resetBackendBtn">Bağlantıyı Sıfırla</button>
+        </form>
+      </div>
+
+      <div id="authBanner" class="notice hidden">
+        <div>
+          <strong data-i18n="authRequiredTitle">API Token Gerekli:</strong>
+          <span data-i18n="authRequiredText">Bu sunucu erişim anahtarıyla korunuyor. Değişiklik yapabilmek için token girin.</span>
+        </div>
+        <form id="authForm" class="backend-form">
+          <input id="apiTokenInput" type="password" placeholder="API Token" autocomplete="off" />
+          <button type="submit" class="btn btn-primary btn-sm" data-i18n="authSaveBtn">Kilidi Aç</button>
         </form>
       </div>
 
@@ -391,12 +402,26 @@
               <input type="range" id="ovScaleOpt" min="0.7" max="1.5" step="0.1" value="1.0" />
               <span id="ovScaleVal">1.0x</span>
             </label>
+            <label class="toggle-chip">
+              <span data-i18n="ovVolume">Ses:</span>
+              <input type="range" id="ovVolOpt" min="0.0" max="1.0" step="0.1" value="0.7" />
+              <span id="ovVolVal">70%</span>
+            </label>
+            <label class="toggle-chip">
+              <span data-i18n="ovTtsRate">TTS Hızı:</span>
+              <input type="range" id="ovTtsRateOpt" min="0.7" max="1.5" step="0.1" value="1.0" />
+              <span id="ovTtsRateVal">1.0x</span>
+            </label>
           </div>
           <div class="backend-form">
             <input id="generatedOverlayUrl" type="url" readonly value="./overlay.html" />
             <button type="button" id="testFxBtn" class="btn btn-secondary" data-i18n="testFxBtn">Konfeti Test Et</button>
+            <button type="button" id="toggleOverlayPreviewBtn" class="btn btn-secondary" data-i18n="togglePreviewBtn">Panelde Önizle</button>
             <button type="button" id="copyOverlayUrlBtn" class="btn btn-secondary" data-i18n="copyUrlBtn">URL Kopyala</button>
             <a id="openGeneratedOverlayBtn" class="btn btn-primary" href="./overlay.html" target="_blank" rel="noopener noreferrer" data-i18n="openPreviewBtn">Önizlemeyi Aç</a>
+          </div>
+          <div id="overlayPreviewBox" class="hidden" style="margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #0b0d11;">
+            <iframe id="overlayPreviewFrame" title="OBS Overlay Live Preview" style="width: 100%; height: 260px; border: 0;"></iframe>
           </div>
         </section>
       </div>
@@ -502,6 +527,43 @@
           <ul id="redemptionsList" class="top-list">
             <li class="empty-state">Bekleyen talep yok.</li>
           </ul>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="automationTitle">Yavaş Mod, Hoş Geldin &amp; Discord Webhook</h2>
+            <span id="webhookStatusBadge" class="badge">Not Configured</span>
+          </div>
+          <form id="automationForm" class="stack-form">
+            <div class="inline-row">
+              <input id="slowModeInput" type="number" min="0" value="0" placeholder="Slow Mode (sn, 0=kapalı)" />
+              <input id="welcomeTplInput" type="text" value="Hoş geldin {user}!" placeholder="Hoş geldin {user}!" />
+            </div>
+            <label class="toggle-chip"><input type="checkbox" id="welcomeEnabledChk" /> <span data-i18n="welcomeEnableLbl">Yeni takipçide hoş geldin uyarısı</span></label>
+            <input id="discordWebhookInput" type="url" placeholder="Discord Webhook URL (https://discord.com/api/webhooks/...)" />
+            <div class="audio-controls">
+              <label class="toggle-chip"><input type="checkbox" id="dcLiveChk" checked /> <span data-i18n="dcNotifyLive">Yayın Açılışı</span></label>
+              <label class="toggle-chip"><input type="checkbox" id="dcGiftChk" checked /> <span data-i18n="dcNotifyGift">Büyük Hediye</span></label>
+              <label class="toggle-chip"><input type="checkbox" id="dcSummaryChk" checked /> <span data-i18n="dcNotifySummary">Yayın Özeti</span></label>
+            </div>
+            <div class="inline-row">
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="saveAutomationBtn">Otomasyonu Kaydet</button>
+              <button type="button" id="testWebhookBtn" class="btn btn-secondary btn-sm" data-i18n="testWebhookBtn">Webhook Test Et</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="backupTitle">Ayarları Yedekle &amp; Geri Yükle (JSON)</h2>
+            <span class="badge">Backup</span>
+          </div>
+          <p class="meta" data-i18n="backupDesc">Tüm hediye kurallarını, özel komutları, timer'ları, ödülleri, puanları ve hedefleri tek JSON dosyası olarak yedekleyin veya geri yükleyin.</p>
+          <div class="control-actions" style="margin-top: 10px;">
+            <button type="button" id="downloadBackupBtn" class="btn btn-secondary btn-sm" data-i18n="downloadBackupBtn">Yedek İndir (.json)</button>
+            <input id="restoreFileInput" type="file" accept=".json,application/json" style="max-width: 220px;" />
+            <button type="button" id="restoreBackupBtn" class="btn btn-primary btn-sm" data-i18n="restoreBackupBtn">Yedeği Yükle</button>
+          </div>
         </section>
 
         <section class="card panel panel-wide">

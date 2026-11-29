@@ -178,6 +178,9 @@ class DashboardStore:
         elif event_key == "rewardRedeemed":
             name = self.states.get(f"{PLUGIN_ID}.state.reward.LastUser", "")
             summary = f"🎁 {self.states.get(f'{PLUGIN_ID}.state.reward.LastTitle', '')} (-{self.states.get(f'{PLUGIN_ID}.state.reward.LastCost', '0')} pts)"
+        elif event_key == "welcomeTriggered":
+            name = self.states.get(f"{PLUGIN_ID}.state.automation.LastWelcomeUser", "")
+            summary = "👋 Welcome triggered"
 
         return {
             "kind": event_key,
@@ -295,6 +298,7 @@ class DashboardStore:
             "analytics": self.client.get_analytics_state() if hasattr(self.client, "get_analytics_state") else {"peakViewers": 0, "totalMessages": 0, "series": [], "history": []},
             "wheel": self.client.get_wheel_state() if hasattr(self.client, "get_wheel_state") else {"seq": 0, "items": [], "winnerIndex": 0, "winnerLabel": ""},
             "rewards": self.client.get_rewards_state() if hasattr(self.client, "get_rewards_state") else {"items": [], "redemptions": []},
+            "automation": self.client.get_automation_state() if hasattr(self.client, "get_automation_state") else {"slowModeSec": 0, "welcomeEnabled": False, "discordConfigured": False, "webhookStatus": "Not Configured"},
             "messages": messages,
             "topViewers": top_viewers,
             "events": events_copy,
@@ -402,8 +406,9 @@ def _load_catalog_safe(docs_dir: str) -> Dict[str, Any]:
     return {"plugin": {}, "settings": [], "categories": [], "stats": {}}
 
 
-def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
+def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR, auth_token: str = ""):
     catalog_cache = _load_catalog_safe(docs_dir)
+    expected_token = (auth_token or os.environ.get("TIKTOK_DASHBOARD_TOKEN", "")).strip()
 
     class DashboardHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -414,7 +419,17 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
         def _send_cors_headers(self) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Token, Authorization")
+
+        def _is_authorized(self) -> bool:
+            if not expected_token:
+                return True
+            hdr = (self.headers.get("X-API-Token") or "").strip()
+            if not hdr:
+                auth_hdr = (self.headers.get("Authorization") or "").strip()
+                if auth_hdr.lower().startswith("bearer "):
+                    hdr = auth_hdr[7:].strip()
+            return hdr == expected_token
 
         def _send_json(self, data: Any, status: int = HTTPStatus.OK) -> None:
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -450,7 +465,7 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
             path = urlparse(self.path).path
 
             if path == "/api/health":
-                self._send_json({"ok": True, "mode": "live-server"})
+                self._send_json({"ok": True, "mode": "live-server", "authRequired": bool(expected_token)})
                 return
             if path == "/api/catalog":
                 self._send_json(catalog_cache)
@@ -510,6 +525,20 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if path == "/api/backup.json":
+                if not self._is_authorized():
+                    self._send_json({"ok": False, "error": "Unauthorized"}, HTTPStatus.UNAUTHORIZED)
+                    return
+                backup = store.client.export_config_backup() if hasattr(store.client, "export_config_backup") else {}
+                body = json.dumps(backup, indent=2, ensure_ascii=False).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="tiktok-live-backup.json"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == "/api/events":
                 self._handle_sse()
                 return
@@ -519,6 +548,18 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
         def do_POST(self) -> None:
             path = urlparse(self.path).path
             body = self._read_json_body()
+
+            if path == "/api/auth":
+                provided = str(body.get("token") or self.headers.get("X-API-Token") or "").strip()
+                if not expected_token or provided == expected_token:
+                    self._send_json({"ok": True, "authRequired": bool(expected_token)})
+                else:
+                    self._send_json({"ok": False, "error": "Invalid API token"}, HTTPStatus.UNAUTHORIZED)
+                return
+
+            if not self._is_authorized():
+                self._send_json({"ok": False, "error": "Unauthorized (missing or invalid X-API-Token)"}, HTTPStatus.UNAUTHORIZED)
+                return
 
             if path == "/api/connect":
                 username = str(body.get("username") or "").strip()
@@ -843,6 +884,29 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 self._send_json({"ok": True, "snapshot": store.snapshot()})
                 return
 
+            if path == "/api/automation":
+                action = str(body.get("action") or "save").strip().lower()
+                if action == "save":
+                    store.client.set_automation_config(body)
+                elif action == "test_webhook":
+                    msg = str(body.get("message") or "TikTok Live TouchPortal test bildirimi! 🚀").strip()
+                    if body.get("discordWebhookUrl"):
+                        store.client.set_automation_config({"discordWebhookUrl": body.get("discordWebhookUrl")})
+                    if not store.client.send_discord_webhook(msg, title="🧪 Test Bildirimi", blocking=True):
+                        self._send_json({"ok": False, "error": f"Webhook failed ({store.client.webhook_status})"}, HTTPStatus.BAD_REQUEST)
+                        return
+                else:
+                    self._send_json({"ok": False, "error": "action must be save or test_webhook"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "snapshot": store.snapshot()})
+                return
+
+            if path == "/api/restore":
+                payload = body.get("backup") if isinstance(body.get("backup"), dict) else body
+                counts = store.client.import_config_backup(payload)
+                self._send_json({"ok": True, "counts": counts, "snapshot": store.snapshot()})
+                return
+
             self._send_json({"ok": False, "error": "Not found"}, HTTPStatus.NOT_FOUND)
 
         def _handle_sse(self) -> None:
@@ -910,13 +974,14 @@ def start_web_server(
     host: str = "0.0.0.0",
     port: int = 8080,
     client: Optional[plugin_main.TikTok_Client] = None,
+    auth_token: str = "",
 ) -> tuple[ThreadingHTTPServer, DashboardStore]:
     target_client = client or plugin_main.tk
     store = DashboardStore(target_client)
     if store.on_state_update not in plugin_main.STATE_OBSERVERS:
         plugin_main.STATE_OBSERVERS.append(store.on_state_update)
 
-    handler_cls = create_handler(store)
+    handler_cls = create_handler(store, auth_token=auth_token)
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer((host, port), handler_cls)
     return server, store
@@ -932,9 +997,10 @@ def main() -> int:
         help="HTTP port (default: 8080)",
     )
     parser.add_argument("--username", default="", help="Optional TikTok username to auto-connect.")
+    parser.add_argument("--auth-token", default="", help="Optional API token protecting POST/backup endpoints.")
     opts = parser.parse_args()
 
-    server, _ = start_web_server(host=opts.host, port=opts.port)
+    server, _ = start_web_server(host=opts.host, port=opts.port, auth_token=opts.auth_token)
     if opts.username.strip():
         plugin_main.tk.Username = opts.username.strip()
         plugin_main.tk.start_thread()

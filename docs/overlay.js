@@ -5,6 +5,10 @@
   const ttsEnabled = params.get("tts") === "1";
   const soundEnabled = params.get("sound") === "1";
   const multiGoalEnabled = params.get("multigoal") === "1";
+  const rawVol = Number.parseFloat(params.get("volume") || "0.7");
+  const masterVolume = Number.isFinite(rawVol) ? Math.min(1.0, Math.max(0.0, rawVol)) : 0.7;
+  const rawTtsRate = Number.parseFloat(params.get("ttsrate") || "1.0");
+  const ttsRate = Number.isFinite(rawTtsRate) ? Math.min(1.6, Math.max(0.6, rawTtsRate)) : 1.0;
   const overlayLang = (params.get("lang") || "tr").toLowerCase() === "en" ? "en-US" : "tr-TR";
   const rawScale = Number.parseFloat(params.get("scale") || "1");
   const scale = Number.isFinite(rawScale) ? Math.min(2.0, Math.max(0.5, rawScale)) : 1;
@@ -167,11 +171,11 @@
   }
 
   function playPresetOrAudio(preset, customAudio) {
-    if (!soundEnabled) return;
+    if (!soundEnabled || masterVolume <= 0) return;
     if (customAudio) {
       try {
         const a = new Audio(customAudio);
-        a.volume = 0.7;
+        a.volume = masterVolume;
         a.play().catch(() => {});
         return;
       } catch {
@@ -188,7 +192,7 @@
         const gain = audioCtx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(freq, now + startOffset);
-        gain.gain.setValueAtTime(0.16, now + startOffset);
+        gain.gain.setValueAtTime(Math.max(0.01, 0.22 * masterVolume), now + startOffset);
         gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
@@ -205,7 +209,7 @@
         osc.type = "sawtooth";
         osc.frequency.setValueAtTime(1200, now);
         osc.frequency.exponentialRampToValueAtTime(220, now + 0.25);
-        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.setValueAtTime(Math.max(0.01, 0.2 * masterVolume), now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
@@ -232,6 +236,8 @@
     try {
       const utt = new SpeechSynthesisUtterance(text);
       utt.lang = overlayLang;
+      utt.volume = masterVolume;
+      utt.rate = ttsRate;
       window.speechSynthesis.speak(utt);
     } catch {
       // ignore
@@ -440,10 +446,12 @@
           const av = m.avatar
             ? `<img class="chat-avatar" src="data:image/jpeg;base64,${escapeHtml(m.avatar)}" alt="" />`
             : "";
+          const roleNum = Number(m.followerRole || 0);
+          const badge = roleNum >= 2 ? "👑 " : roleNum >= 1 ? "⭐ " : "";
           return `
           <div class="chat-bubble">
             ${av}
-            <div><span class="chat-author">${escapeHtml(m.username)}:</span><span class="chat-text">${escapeHtml(m.message)}</span></div>
+            <div><span class="chat-author">${badge}${escapeHtml(m.username)}:</span><span class="chat-text">${escapeHtml(m.message)}</span></div>
           </div>`;
         })
         .join("");

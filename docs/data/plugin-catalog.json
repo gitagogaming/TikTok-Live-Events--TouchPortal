@@ -2,7 +2,7 @@
   "plugin": {
     "id": "gitago.TikTokLive",
     "name": "TikTokLive Plugin",
-    "version": 130,
+    "version": 140,
     "sdk": 6,
     "configuration": {
       "colorDark": "#23272a",
@@ -2251,12 +2251,92 @@
         }
       ],
       "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.automation",
+      "name": "TikTokLive Automation & Webhooks",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.SetSlowMode",
+          "name": "TikTok | Set Chat Slow Mode",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Set per-user chat slow mode interval in seconds (0 = disabled)",
+          "format": "Set chat slow mode to {$gitago.TikTokLive.act.SetSlowMode.seconds$} sec",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SetSlowMode.seconds",
+              "type": "text",
+              "label": "Seconds",
+              "default": "5"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.SendDiscordWebhook",
+          "name": "TikTok | Send Discord Webhook Message",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Send a custom message to the configured Discord Webhook URL",
+          "format": "Send Discord webhook message: {$gitago.TikTokLive.act.SendDiscordWebhook.message$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SendDiscordWebhook.message",
+              "type": "text",
+              "label": "Message",
+              "default": "Yayın başladı! Gelin sohbete!"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.chat.SlowModeSec",
+          "type": "text",
+          "desc": "TikTok | Chat Slow Mode (sec)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.automation.WebhookStatus",
+          "type": "text",
+          "desc": "TikTok | Discord Webhook Status",
+          "default": "Not Configured"
+        },
+        {
+          "id": "gitago.TikTokLive.state.automation.LastWelcomeUser",
+          "type": "text",
+          "desc": "TikTok | Welcome: Last User",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.welcomeTriggered",
+          "type": "text",
+          "desc": "TikTok | Welcome Notification Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.welcomeTriggered",
+          "name": "TikTok | Viewer Welcome Triggered",
+          "format": "When an automatic viewer welcome fires $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.welcomeTriggered"
+        }
+      ],
+      "connectors": []
     }
   ],
   "stats": {
-    "categoriesCount": 33,
-    "actionsCount": 20,
-    "statesCount": 206,
-    "eventsCount": 27
+    "categoriesCount": 34,
+    "actionsCount": 22,
+    "statesCount": 210,
+    "eventsCount": 28
   }
 }
