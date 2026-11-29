@@ -10,11 +10,21 @@
     status: "Demo Mode",
     username: "@demo_streamer",
     lastError: "",
-    metrics: { viewers: "0", likes: "0", followers: "0", shareUrl: "" },
+    metrics: {
+      viewers: "0",
+      likes: "0",
+      followers: "0",
+      shareUrl: "",
+      totalDiamonds: "0",
+      commentsPerMin: "0",
+      likesPerMin: "0",
+    },
     messages: [],
     topViewers: [],
     events: [],
   };
+
+  let latestSnapshot = localDemoState;
 
   const els = {
     versionBadge: document.getElementById("pluginVersionBadge"),
@@ -29,10 +39,16 @@
     usernameInput: document.getElementById("usernameInput"),
     disconnectBtn: document.getElementById("disconnectBtn"),
     demoBtn: document.getElementById("demoBtn"),
+    overlayLink: document.getElementById("overlayLink"),
+    exportJsonBtn: document.getElementById("exportJsonBtn"),
+    exportCsvBtn: document.getElementById("exportCsvBtn"),
     shareUrlLink: document.getElementById("shareUrlLink"),
     metricViewers: document.getElementById("metricViewers"),
     metricLikes: document.getElementById("metricLikes"),
     metricFollowers: document.getElementById("metricFollowers"),
+    metricDiamonds: document.getElementById("metricDiamonds"),
+    metricCpm: document.getElementById("metricCpm"),
+    metricLpm: document.getElementById("metricLpm"),
     metricChannel: document.getElementById("metricChannel"),
     chatList: document.getElementById("chatList"),
     topViewersList: document.getElementById("topViewersList"),
@@ -81,10 +97,14 @@
   }
 
   function renderSnapshot(snap) {
+    latestSnapshot = snap;
     updateStatusBadge(snap.status);
     els.metricViewers.textContent = snap.metrics?.viewers ?? "0";
     els.metricLikes.textContent = snap.metrics?.likes ?? "0";
     els.metricFollowers.textContent = snap.metrics?.followers ?? "0";
+    els.metricDiamonds.textContent = snap.metrics?.totalDiamonds ?? "0";
+    els.metricCpm.textContent = snap.metrics?.commentsPerMin ?? "0";
+    els.metricLpm.textContent = snap.metrics?.likesPerMin ?? "0";
     els.metricChannel.textContent = snap.username || "—";
 
     if (snap.lastError) {
@@ -182,6 +202,9 @@
     localDemoState.metrics.viewers = String(100 + Math.floor(Math.random() * 140));
     localDemoState.metrics.likes = String(Number(localDemoState.metrics.likes) + 15);
     localDemoState.metrics.followers = String(4520 + Math.floor(Math.random() * 25));
+    localDemoState.metrics.totalDiamonds = String(Number(localDemoState.metrics.totalDiamonds) + 3);
+    localDemoState.metrics.commentsPerMin = String(Number(localDemoState.metrics.commentsPerMin) + 1);
+    localDemoState.metrics.likesPerMin = String(Number(localDemoState.metrics.likesPerMin) + 15);
 
     localDemoState.messages.push({ slot: 0, username: user, message: comment, avatar: "" });
     if (localDemoState.messages.length > 5) localDemoState.messages.shift();
@@ -354,9 +377,11 @@
           els.modeBadge.className = "pill pill-live";
           if (clean === ".") {
             els.staticNotice.classList.add("hidden");
+            els.overlayLink.href = "./overlay.html";
           } else {
             els.staticNotice.classList.remove("hidden");
             els.clearBackendBtn.classList.remove("hidden");
+            els.overlayLink.href = `./overlay.html?backend=${encodeURIComponent(clean)}`;
           }
           const st = await fetch(apiUrl("/api/status"), { cache: "no-store" });
           if (st.ok) renderSnapshot(await st.json());
@@ -479,6 +504,47 @@
       renderSnapshot(data.snapshot);
       showToast("Python sunucusu üzerinden demo olaylar gönderildi.");
     }
+  });
+
+  function downloadBlob(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  els.exportJsonBtn.addEventListener("click", () => {
+    if (isLiveBackend) {
+      window.open(apiUrl("/api/export.json"), "_blank");
+      return;
+    }
+    downloadBlob(
+      "tiktok-live-events.json",
+      JSON.stringify(latestSnapshot, null, 2),
+      "application/json;charset=utf-8"
+    );
+    showToast("JSON dışa aktarıldı.");
+  });
+
+  els.exportCsvBtn.addEventListener("click", () => {
+    if (isLiveBackend) {
+      window.open(apiUrl("/api/export.csv"), "_blank");
+      return;
+    }
+    const rows = [["time", "kind", "user", "summary"]];
+    (latestSnapshot.events || []).forEach((ev) => {
+      rows.push([ev.time || "", ev.kind || "", ev.user || "", ev.summary || ""]);
+    });
+    const csvContent = rows
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    downloadBlob("tiktok-live-events.csv", csvContent, "text/csv;charset=utf-8");
+    showToast("CSV dışa aktarıldı.");
   });
 
   els.catalogSearch.addEventListener("input", renderCatalog);

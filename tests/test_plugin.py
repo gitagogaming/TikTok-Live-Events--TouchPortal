@@ -286,6 +286,21 @@ class TestPluginControls(unittest.TestCase):
             )
             mock_stop.assert_called_once()
 
+    def test_new_actions_set_username_clear_chat_and_trigger_test(self):
+        plugin_main.onAction(
+            {"actionId": f"{TPPEntry.PLUGIN_ID}.act.SetUsername", "data": [{"value": "@newcreator"}]}
+        )
+        self.assertEqual(plugin_main.tk.Username, "@newcreator")
+
+        plugin_main.onAction(
+            {"actionId": f"{TPPEntry.PLUGIN_ID}.act.TriggerTest", "data": [{"value": "Gift"}]}
+        )
+        self.assertGreaterEqual(plugin_main.tk.total_diamonds, 5)
+
+        plugin_main.onAction({"actionId": f"{TPPEntry.PLUGIN_ID}.act.ClearChat", "data": []})
+        self.assertEqual(plugin_main.tk.total_diamonds, 0)
+        self.assertEqual(len(plugin_main.tk.last_5_messages), 0)
+
     def test_notification_click_opens_release_url(self):
         plugin_main.latest_update_tag = "v1.0.5"
         with patch("main.webbrowser.open") as mock_open:
@@ -333,10 +348,25 @@ class TestWebDashboardAndCatalog(unittest.TestCase):
             snap = demo_res["snapshot"]
             self.assertEqual(snap["status"], "Demo Mode")
             self.assertIn("lastError", snap)
+            self.assertIn("totalDiamonds", snap["metrics"])
+            self.assertIn("commentsPerMin", snap["metrics"])
+            self.assertIn("likesPerMin", snap["metrics"])
             self.assertGreaterEqual(len(snap["messages"]), 1)
             self.assertIn("avatar", snap["messages"][0])
             self.assertGreaterEqual(len(snap["topViewers"]), 1)
             self.assertGreaterEqual(len(snap["events"]), 1)
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/export.json", timeout=5) as resp:
+                exported_json = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(exported_json["status"], "Demo Mode")
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/export.csv", timeout=5) as resp:
+                exported_csv = resp.read().decode("utf-8")
+            self.assertIn("time,kind,user,summary", exported_csv)
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/overlay.html", timeout=5) as resp:
+                overlay_html = resp.read().decode("utf-8")
+            self.assertIn("OBS Overlay", overlay_html)
 
             store.clear_events()
             client.clear_session_states()

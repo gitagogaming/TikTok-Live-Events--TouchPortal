@@ -4,6 +4,8 @@ import asyncio
 import base64
 import sys
 import threading
+import time
+import types
 import webbrowser
 from argparse import ArgumentParser
 from collections import deque
@@ -122,17 +124,43 @@ class TikTok_Client:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self.prev_viewer_count: int = 0
         self.last_error: str = ""
+        self.total_diamonds: int = 0
+        self._comment_times: deque = deque()
+        self._like_times: deque = deque()
         self.last_5_messages = deque(maxlen=5)
         self._avatar_cache: Dict[str, str] = {}
 
     def set_status(self, status: str) -> None:
         _safe_update_state(f"{PLUGIN_ID}.state.plugin_status", status)
 
+    def _prune_and_sum_rate(self, bucket: deque) -> int:
+        cutoff = time.monotonic() - 60.0
+        while bucket and bucket[0][0] < cutoff:
+            bucket.popleft()
+        return sum(item[1] for item in bucket)
+
+    def _record_comment_rate(self) -> None:
+        self._comment_times.append((time.monotonic(), 1))
+        _safe_update_state(f"{PLUGIN_ID}.state.session.CommentsPerMin", self._prune_and_sum_rate(self._comment_times))
+
+    def _record_like_rate(self, likes: int) -> None:
+        self._like_times.append((time.monotonic(), max(1, int(likes or 1))))
+        _safe_update_state(f"{PLUGIN_ID}.state.session.LikesPerMin", self._prune_and_sum_rate(self._like_times))
+
+    def _add_diamonds(self, diamonds: int) -> None:
+        self.total_diamonds += max(0, int(diamonds or 0))
+        _safe_update_state(f"{PLUGIN_ID}.state.session.TotalDiamonds", self.total_diamonds)
+
     def clear_session_states(self) -> None:
         self.last_5_messages.clear()
         self.last_error = ""
+        self.total_diamonds = 0
+        self._comment_times.clear()
+        self._like_times.clear()
         for key in ("viewer_count", "like_count", "follower_count", "ShareURL"):
             _safe_update_state(f"{PLUGIN_ID}.state.{key}", "")
+        for key in ("session.TotalDiamonds", "session.CommentsPerMin", "session.LikesPerMin"):
+            _safe_update_state(f"{PLUGIN_ID}.state.{key}", "0")
         for idx in range(1, 6):
             for field in ("Username", "UserID", "Message", "Followers", "FollowerRole", "Avatar"):
                 _safe_update_state(f"{PLUGIN_ID}.state.message_{idx}.{field}", "")
@@ -327,23 +355,28 @@ class TikTok_Client:
 
     async def update_states_from_events(self, event, eventType: str) -> None:
         if eventType == "Like":
+            likes_val = getattr(event, "likes", 1) or 1
+            self._record_like_rate(int(likes_val))
             _safe_update_state(f"{PLUGIN_ID}.state.like_count", getattr(event, "total_likes", ""))
-            _safe_update_state(f"{PLUGIN_ID}.state.newLike.TimesLiked", getattr(event, "likes", ""))
+            _safe_update_state(f"{PLUGIN_ID}.state.newLike.TimesLiked", likes_val)
             await self.update_userStates(getattr(event, "user", None), "newLike")
             self.trigger_bool_event("newLike")
 
         elif eventType == "Gift":
             gift = getattr(event, "gift", None)
             gift_info = getattr(gift, "info", None) if gift else None
+            count_val = int((getattr(gift, "count", 1) if gift else 1) or 1)
+            diamond_val = int((getattr(gift_info, "diamond_count", 0) if gift_info else 0) or 0)
+            self._add_diamonds(count_val * diamond_val)
             _safe_update_state(f"{PLUGIN_ID}.state.newGift.GiftID", getattr(gift, "id", "") if gift else "")
-            _safe_update_state(f"{PLUGIN_ID}.state.newGift.TotalGifts", getattr(gift, "count", "") if gift else "")
+            _safe_update_state(f"{PLUGIN_ID}.state.newGift.TotalGifts", count_val)
             _safe_update_state(
                 f"{PLUGIN_ID}.state.newGift.GiftName",
                 getattr(gift_info, "name", "") if gift_info else "",
             )
             _safe_update_state(
                 f"{PLUGIN_ID}.state.newGift.DiamondCount",
-                getattr(gift_info, "diamond_count", "") if gift_info else "",
+                diamond_val,
             )
             await self.update_userStates(getattr(event, "user", None), "newGift")
             self.trigger_bool_event("newGift")
@@ -370,6 +403,7 @@ class TikTok_Client:
             self.trigger_bool_event("newJoin")
 
         elif eventType == "Comment":
+            self._record_comment_rate()
             _safe_update_state(f"{PLUGIN_ID}.state.newComment.Message", getattr(event, "comment", ""))
             await self.update_userStates(getattr(event, "user", None), "newComment")
             self.trigger_bool_event("newComment")
@@ -611,6 +645,42 @@ class TikTok_Client:
                 _safe_update_state(f"{PLUGIN_ID}.state.top_viewer_{idx}.UserID", "")
                 _safe_update_state(f"{PLUGIN_ID}.state.top_viewer_{idx}.CoinsGiven", "")
 
+    def trigger_test_event(self, event_type: str = "Comment") -> None:
+        """Fire a sample event through normal handlers (useful for testing TP & Web UI)."""
+        test_user = types.SimpleNamespace(
+            nickname="TestStreamer",
+            user_id=999001,
+            info=types.SimpleNamespace(followers=1500, follow_role=1),
+            avatar=types.SimpleNamespace(urls=[]),
+        )
+
+        async def _run():
+            kind = (event_type or "Comment").strip()
+            if kind == "Follower":
+                await self.on_follow(types.SimpleNamespace(user=test_user, total_followers=1501))
+            elif kind == "Like":
+                await self.on_like(types.SimpleNamespace(user=test_user, likes=10, total_likes=2500))
+            elif kind == "Gift":
+                await self.on_gift(
+                    types.SimpleNamespace(
+                        user=test_user,
+                        gift=types.SimpleNamespace(
+                            id=5655,
+                            count=5,
+                            repeat_end=1,
+                            info=types.SimpleNamespace(type=1, name="Rose", diamond_count=1),
+                        ),
+                    )
+                )
+            elif kind == "Share":
+                await self.on_share(types.SimpleNamespace(user=test_user))
+            else:
+                await self.on_comment(
+                    types.SimpleNamespace(user=test_user, comment="TouchPortal test mesaji!")
+                )
+
+        asyncio.run(_run())
+
 
 tk = TikTok_Client()
 
@@ -692,8 +762,10 @@ def onNotificationClicked(data):
 @TPClient.on(TP.TYPES.onAction)
 def onAction(data):
     g_log.debug(f"Action: {data}")
-    if data.get("actionId") == f"{PLUGIN_ID}.act.Connect":
-        action_data = data.get("data") or []
+    action_id = data.get("actionId")
+    action_data = data.get("data") or []
+
+    if action_id == f"{PLUGIN_ID}.act.Connect":
         if not action_data:
             return
         value = action_data[0].get("value")
@@ -701,6 +773,27 @@ def onAction(data):
             tk.stop_TikTok_Thread()
         elif value == "Connect":
             tk.start_thread()
+
+    elif action_id == f"{PLUGIN_ID}.act.SetUsername":
+        if not action_data:
+            return
+        new_user = (action_data[0].get("value") or "").strip()
+        if not new_user:
+            return
+        was_running = tk.isalive
+        if was_running:
+            tk.stop_TikTok_Thread()
+        tk.clear_session_states()
+        tk.Username = new_user
+        if was_running:
+            tk.start_thread()
+
+    elif action_id == f"{PLUGIN_ID}.act.ClearChat":
+        tk.clear_session_states()
+
+    elif action_id == f"{PLUGIN_ID}.act.TriggerTest":
+        event_choice = (action_data[0].get("value") if action_data else None) or "Comment"
+        tk.trigger_test_event(event_choice)
 
 
 # Shutdown handler

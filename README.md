@@ -24,11 +24,17 @@ Connect to a TikTok Live Stream & Receive Events and Full Chat Details
 ## Settings & Actions
 - **TikTok Username:** Target TikTok creator username.
 - **Auto Connect:** Set to `True` to automatically connect when TouchPortal starts.
-- **Action — `TikTok | Connect / Disconnect`:** Manually connect or disconnect from the configured TikTok Live chat.
+- **Actions:**
+  - `TikTok | Connect / Disconnect`
+  - `TikTok | Set Username`
+  - `TikTok | Clear Chat & Session`
+  - `TikTok | Trigger Test Event`
 
-## Web Paneli & GitHub Pages
-- **Canlı Web Paneli:** `python3 web_server.py --port 8080` ile başlatılır; canlı sohbet, Top 5 izleyici, anlık metrikler, SSE event akışı ve TouchPortal state/event kataloğu sunar.
-- **GitHub Pages (`docs/`):** Statik modda tüm TouchPortal event/state kataloğunu, GitHub release indirmelerini ve tarayıcı içi Demo Simülatörünü çalıştırır.
+## Web Paneli, OBS Overlay & Bulut (Docker / Render)
+- **Canlı Web Paneli:** `python3 web_server.py --port 8080` (veya TouchPortal ile birlikte `python3 main.py --web`) ile başlatılır; canlı sohbet, Top 5 izleyici, oturum elmas/yorum-hızı/beğeni-hızı istatistikleri, SSE event akışı ve JSON/CSV dışa aktarım sunar.
+- **OBS Browser Source Overlay (`docs/overlay.html`):** Şeffaf arka planlı OBS yayın ekranı (`?hide=chat|top|stats|alerts`, `?backend=https://...`, `?demo=1` parametrelerini destekler).
+- **GitHub Pages (`docs/`):** Statik katalog + Demo Simülatörü sunar; "Uzak Python Sunucusu URL" alanıyla çalışan bir `web_server.py` örneğine doğrudan bağlanabilir.
+- **Docker / Render:** `Dockerfile` ve `render.yaml` ile bulut sunucularında tek komutla çalıştırılabilir (`docker build -t tiktok-live-web . && docker run -p 8080:8080 tiktok-live-web`).
 
 ## GitHub Actions Otomasyonu
 - **`.github/workflows/ci.yml`:** Her push ve PR'da Python testlerini, `entry.tp` doğrulamasını ve `docs/data/plugin-catalog.json` güncel kontrolünü çalıştırır.

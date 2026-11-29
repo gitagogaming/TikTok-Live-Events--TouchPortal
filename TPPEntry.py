@@ -142,6 +142,53 @@ TP_PLUGIN_ACTIONS = {
             }
         }
     },
+    'SetUsername': {
+        'category': "main",
+        'id': PLUGIN_ID + ".act.SetUsername",
+        'name': "TikTok | Set Username",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Change target TikTok Live username dynamically",
+        'format': "Set TikTok username to $[1]",
+        'data': {
+            'Username': {
+                'id': PLUGIN_ID + ".act.SetUsername.value",
+                'type': "text",
+                'label': "Username",
+                'default': ""
+            }
+        }
+    },
+    'ClearChat': {
+        'category': "main",
+        'id': PLUGIN_ID + ".act.ClearChat",
+        'name': "TikTok | Clear Chat & Session",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Clear last 5 chat messages and session counters",
+        'format': "Clear TikTok chat history and session counters",
+    },
+    'TriggerTest': {
+        'category': "main",
+        'id': PLUGIN_ID + ".act.TriggerTest",
+        'name': "TikTok | Trigger Test Event",
+        'prefix': TP_PLUGIN_CATEGORIES['main']['name'],
+        'type': "communicate",
+        'tryInline': True,
+        "description": "Fire a sample TikTok Live event for testing TouchPortal buttons",
+        'format': "Trigger test $[1] event",
+        'data': {
+            'EventType': {
+                'id': PLUGIN_ID + ".act.TriggerTest.type",
+                'type': "choice",
+                'label': "Event",
+                'default': "Comment",
+                "valueChoices": ["Comment", "Follower", "Like", "Gift", "Share"]
+            }
+        }
+    },
 }
 
 
@@ -175,6 +222,24 @@ TP_PLUGIN_STATES = {
         'id': PLUGIN_ID + ".state.ShareURL",
         'desc': "TikTok | Live Share URL",
         'default': ""
+    },
+    'Session Total Diamonds': {
+        'category': "main",
+        'id': PLUGIN_ID + ".state.session.TotalDiamonds",
+        'desc': "TikTok | Session Total Diamonds",
+        'default': "0"
+    },
+    'Session Comments Per Min': {
+        'category': "main",
+        'id': PLUGIN_ID + ".state.session.CommentsPerMin",
+        'desc': "TikTok | Session Comments Per Minute",
+        'default': "0"
+    },
+    'Session Likes Per Min': {
+        'category': "main",
+        'id': PLUGIN_ID + ".state.session.LikesPerMin",
+        'desc': "TikTok | Session Likes Per Minute",
+        'default': "0"
     },
 
     # Like Extras

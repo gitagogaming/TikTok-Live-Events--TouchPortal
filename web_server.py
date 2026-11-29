@@ -6,6 +6,8 @@ Desktop running) or alongside TouchPortal.
 """
 
 import asyncio
+import csv
+import io
 import json
 import mimetypes
 import os
@@ -181,6 +183,9 @@ class DashboardStore:
                 "likes": states_copy.get(f"{PLUGIN_ID}.state.like_count", "0") or "0",
                 "followers": states_copy.get(f"{PLUGIN_ID}.state.follower_count", "0") or "0",
                 "shareUrl": states_copy.get(f"{PLUGIN_ID}.state.ShareURL", ""),
+                "totalDiamonds": states_copy.get(f"{PLUGIN_ID}.state.session.TotalDiamonds", "0") or "0",
+                "commentsPerMin": states_copy.get(f"{PLUGIN_ID}.state.session.CommentsPerMin", "0") or "0",
+                "likesPerMin": states_copy.get(f"{PLUGIN_ID}.state.session.LikesPerMin", "0") or "0",
             },
             "messages": messages,
             "topViewers": top_viewers,
@@ -314,6 +319,33 @@ def create_handler(store: DashboardStore, docs_dir: str = DOCS_DIR):
                 return
             if path == "/api/status":
                 self._send_json(store.snapshot())
+                return
+            if path == "/api/export.json":
+                snap = store.snapshot()
+                body = json.dumps(snap, indent=2, ensure_ascii=False).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="tiktok-live-events.json"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path == "/api/export.csv":
+                snap = store.snapshot()
+                buf = io.StringIO()
+                writer = csv.writer(buf)
+                writer.writerow(["time", "kind", "user", "summary"])
+                for ev in snap.get("events", []):
+                    writer.writerow([ev.get("time", ""), ev.get("kind", ""), ev.get("user", ""), ev.get("summary", "")])
+                body = buf.getvalue().encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="tiktok-live-events.csv"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
                 return
             if path == "/api/events":
                 self._handle_sse()

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Live — OBS Overlay</title>
+  <link rel="stylesheet" href="./overlay.css" />
+</head>
+<body>
+  <div class="overlay-root">
+    <div id="statsBar" class="stats-pill">
+      <span>👁 <strong id="ovViewers">0</strong></span>
+      <span>❤️ <strong id="ovLikes">0</strong></span>
+      <span>💎 <strong id="ovDiamonds">0</strong></span>
+    </div>
+
+    <div id="alertPopup" class="alert-popup hidden" aria-live="polite">
+      <span id="alertKind" class="alert-tag">GIFT</span>
+      <div id="alertText" class="alert-text"></div>
+    </div>
+
+    <div id="topStrip" class="top-strip hidden"></div>
+
+    <div id="chatOverlay" class="chat-box"></div>
+  </div>
+  <script src="./overlay.js"></script>
+</body>
+</html>
