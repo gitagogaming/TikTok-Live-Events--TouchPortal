@@ -1,0 +1,2342 @@
+{
+  "plugin": {
+    "id": "gitago.TikTokLive",
+    "name": "TikTokLive Plugin",
+    "version": 140,
+    "sdk": 6,
+    "configuration": {
+      "colorDark": "#23272a",
+      "colorLight": "#57ad72"
+    },
+    "githubUser": "CehennemGibiyim",
+    "githubRepo": "TikTok-Live-Events--TouchPortal"
+  },
+  "settings": [
+    {
+      "name": "TikTok Username",
+      "type": "text",
+      "default": "",
+      "readOnly": false
+    },
+    {
+      "name": "Auto Connect",
+      "type": "text",
+      "default": "False",
+      "readOnly": false
+    },
+    {
+      "name": "Enable Web Dashboard",
+      "type": "text",
+      "default": "False",
+      "readOnly": false
+    },
+    {
+      "name": "Web Dashboard Port",
+      "type": "text",
+      "default": "8080",
+      "readOnly": false
+    },
+    {
+      "name": "Big Gift Diamond Threshold",
+      "type": "text",
+      "default": "100",
+      "readOnly": false
+    },
+    {
+      "name": "Chat Command Cooldown (sec)",
+      "type": "text",
+      "default": "3",
+      "readOnly": false
+    },
+    {
+      "name": "Blocked Words (comma-separated)",
+      "type": "text",
+      "default": "",
+      "readOnly": false
+    },
+    {
+      "name": "Block Links in Chat & TTS",
+      "type": "text",
+      "default": "False",
+      "readOnly": false
+    },
+    {
+      "name": "OBS WebSocket URL",
+      "type": "text",
+      "default": "ws://127.0.0.1:4455",
+      "readOnly": false
+    },
+    {
+      "name": "OBS WebSocket Password",
+      "type": "text",
+      "default": "",
+      "readOnly": false
+    },
+    {
+      "name": "OBS Auto Connect",
+      "type": "text",
+      "default": "False",
+      "readOnly": false
+    }
+  ],
+  "categories": [
+    {
+      "id": "gitago.TikTokLive.main",
+      "name": "TikTokLive",
+      "imagepath": "%TP_PLUGIN_FOLDER%TikTokLive\\TikTokLive.png",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.Connect",
+          "name": "TikTok | Connect / Disconnect",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Connect or Disconnect from your TikTok Live Chat",
+          "format": "{$gitago.TikTokLive.act.light.on.off.toggle$} to or from the chat",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.light.on.off.toggle",
+              "type": "choice",
+              "label": "Text",
+              "default": "Connect",
+              "valueChoices": [
+                "Connect",
+                "Disconnect"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.SetUsername",
+          "name": "TikTok | Set Username",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Change target TikTok Live username dynamically",
+          "format": "Set TikTok username to {$gitago.TikTokLive.act.SetUsername.value$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SetUsername.value",
+              "type": "text",
+              "label": "Username",
+              "default": ""
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.ClearChat",
+          "name": "TikTok | Clear Chat & Session",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Clear last 5 chat messages and session counters",
+          "format": "Clear TikTok chat history and session counters",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.TriggerTest",
+          "name": "TikTok | Trigger Test Event",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Fire a sample TikTok Live event for testing TouchPortal buttons",
+          "format": "Trigger test {$gitago.TikTokLive.act.TriggerTest.type$} event",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.TriggerTest.type",
+              "type": "choice",
+              "label": "Event",
+              "default": "Comment",
+              "valueChoices": [
+                "Comment",
+                "Follower",
+                "Like",
+                "Gift",
+                "Share",
+                "Command",
+                "BigGift"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.ResetLeaderboard",
+          "name": "TikTok | Reset Session Leaderboard",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Reset accumulated session top gifters and top chatters leaderboard",
+          "format": "Reset TikTok session leaderboard",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.plugin_status",
+          "type": "text",
+          "desc": "TikTok | Plugin Status",
+          "default": "Disconnected"
+        },
+        {
+          "id": "gitago.TikTokLive.state.like_count",
+          "type": "text",
+          "desc": "TikTok | Live Video Like Count",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.viewer_count",
+          "type": "text",
+          "desc": "TikTok | Live Video Viewer Count",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.follower_count",
+          "type": "text",
+          "desc": "TikTok | Live Video Follower Count",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.ShareURL",
+          "type": "text",
+          "desc": "TikTok | Live Share URL",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TotalDiamonds",
+          "type": "text",
+          "desc": "TikTok | Session Total Diamonds",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.CommentsPerMin",
+          "type": "text",
+          "desc": "TikTok | Session Comments Per Minute",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.LikesPerMin",
+          "type": "text",
+          "desc": "TikTok | Session Likes Per Minute",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopGifter",
+          "type": "text",
+          "desc": "TikTok | Session Top Gifter",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopGifterDiamonds",
+          "type": "text",
+          "desc": "TikTok | Session Top Gifter Diamonds",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopChatter",
+          "type": "text",
+          "desc": "TikTok | Session Top Chatter",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.session.TopChatterCount",
+          "type": "text",
+          "desc": "TikTok | Session Top Chatter Messages",
+          "default": "0"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.newFollower",
+          "name": "TikTok | New Follower",
+          "format": "When receiving a new follower $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True",
+            "False"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newFollower"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newLike",
+          "name": "TikTok | New Like",
+          "format": "When receiving a new like $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newLike"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newShare",
+          "name": "TikTok | New Share",
+          "format": "When receiving a new share $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newShare"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newComment",
+          "name": "TikTok | New Comment",
+          "format": "When receiving a new comment $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newComment"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newGift",
+          "name": "TikTok | New Gift",
+          "format": "When receiving a new gift $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newGift"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newJoin",
+          "name": "TikTok | New Join",
+          "format": "When receiving a new join $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newJoin"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newMoreShare",
+          "name": "TikTok | New More Share",
+          "format": "When receiving a more share $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newMoreShare"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newEnvelope",
+          "name": "TikTok | New Envelope",
+          "format": "When receiving a new envelope $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newEnvelope"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newEmote",
+          "name": "TikTok | New Emote",
+          "format": "When receiving a new emote $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newEmote"
+        },
+        {
+          "id": "gitago.TikTokLive.event.newQuestion",
+          "name": "TikTok | New Question",
+          "format": "When receiving a new question $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.newQuestion"
+        },
+        {
+          "id": "gitago.TikTokLive.event.userRankingUpdate",
+          "name": "TikTok | User Ranking Update",
+          "format": "When a user ranking updates $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.userRankingUpdate"
+        },
+        {
+          "id": "gitago.TikTokLive.event.rankingUpdate",
+          "name": "TikTok | Stream Ranking Update",
+          "format": "When stream ranking updates $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.rankingUpdate"
+        },
+        {
+          "id": "gitago.TikTokLive.event.micBattleStart",
+          "name": "TikTok | Mic Battle Started",
+          "format": "When a mic battle starts $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.micBattleStart"
+        },
+        {
+          "id": "gitago.TikTokLive.event.micBattleUpdate",
+          "name": "TikTok | Mic Battle Updated",
+          "format": "When a mic battle updates $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.micBattleUpdate"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newFollower",
+      "name": "TikTokLive New Follower",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newFollower.Name",
+          "type": "text",
+          "desc": "TikTok | New Follower: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newFollower.UserID",
+          "type": "text",
+          "desc": "TikTok | New Follower: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newFollower.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Follower: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newFollower.Followers",
+          "type": "text",
+          "desc": "TikTok | New Follower: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newFollower",
+          "type": "text",
+          "desc": "TikTok | New Follower",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newLike",
+      "name": "TikTokLive New Like",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newLike.TimesLiked",
+          "type": "text",
+          "desc": "TikTok | New Like Times Liked",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newLike.Name",
+          "type": "text",
+          "desc": "TikTok | New Like: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newLike.UserID",
+          "type": "text",
+          "desc": "TikTok | New Like: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newLike.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Like: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newLike.Followers",
+          "type": "text",
+          "desc": "TikTok | New Like: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newLike",
+          "type": "text",
+          "desc": "TikTok | New Like",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newShare",
+      "name": "TikTokLive New Share",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newShare.Name",
+          "type": "text",
+          "desc": "TikTok | New Share: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newShare.UserID",
+          "type": "text",
+          "desc": "TikTok | New Share: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newShare.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Share: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newShare.Followers",
+          "type": "text",
+          "desc": "TikTok | New Share: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newShare",
+          "type": "text",
+          "desc": "TikTok | New Share",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newMoreShare",
+      "name": "TikTokLive More Share",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newMoreShare.Amount",
+          "type": "text",
+          "desc": "TikTok | New More Share: Amount",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newMoreShare.Name",
+          "type": "text",
+          "desc": "TikTok | New MoreShare: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newMoreShare.UserID",
+          "type": "text",
+          "desc": "TikTok | New MoreShare: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newMoreShare.Avatar",
+          "type": "text",
+          "desc": "TikTok | New MoreShare: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newMoreShare.Followers",
+          "type": "text",
+          "desc": "TikTok | New MoreShare: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newMoreShare",
+          "type": "text",
+          "desc": "TikTok | New MoreShare",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newComment",
+      "name": "TikTokLive New Comment",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newComment.Message",
+          "type": "text",
+          "desc": "TikTok | New Comment: Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newComment.Name",
+          "type": "text",
+          "desc": "TikTok | New Comment: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newComment.UserID",
+          "type": "text",
+          "desc": "TikTok | New Comment: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newComment.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Comment: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newComment.Followers",
+          "type": "text",
+          "desc": "TikTok | New Comment: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newComment",
+          "type": "text",
+          "desc": "TikTok | New Comment",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newGift",
+      "name": "TikTokLive New Gift",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newGift.TotalGifts",
+          "type": "text",
+          "desc": "TikTok | New Gift: Total Gifts",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift.GiftID",
+          "type": "text",
+          "desc": "TikTok | New Gift: Gift ID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift.GiftName",
+          "type": "text",
+          "desc": "TikTok | New Gift: Gift Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift.DiamondCount",
+          "type": "text",
+          "desc": "TikTok | New Gift: Diamond Count",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift.Name",
+          "type": "text",
+          "desc": "TikTok | New Gift: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift.UserID",
+          "type": "text",
+          "desc": "TikTok | New Gift: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Gift: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift.Followers",
+          "type": "text",
+          "desc": "TikTok | New Gift: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newGift",
+          "type": "text",
+          "desc": "TikTok | New Gift",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newJoin",
+      "name": "TikTokLive New Join",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newJoin.ThroughShare",
+          "type": "text",
+          "desc": "TikTok | New Join: Through Share",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newJoin.Name",
+          "type": "text",
+          "desc": "TikTok | New Join: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newJoin.UserID",
+          "type": "text",
+          "desc": "TikTok | New Join: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newJoin.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Join: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newJoin.Followers",
+          "type": "text",
+          "desc": "TikTok | New Join: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newJoin",
+          "type": "text",
+          "desc": "TikTok | New Join",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newEnvelope",
+      "name": "TikTokLive New Envelope",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newEnvelope.Coins",
+          "type": "text",
+          "desc": "TikTok | New Envelope: Coins",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEnvelope.Name",
+          "type": "text",
+          "desc": "TikTok | New Envelope: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEnvelope.UserID",
+          "type": "text",
+          "desc": "TikTok | New Envelope: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEnvelope.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Envelope: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEnvelope.Followers",
+          "type": "text",
+          "desc": "TikTok | New Envelope: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEnvelope",
+          "type": "text",
+          "desc": "TikTok | New Envelope",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newEmote",
+      "name": "TikTokLive New Emote",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newEmote.EmoteID",
+          "type": "text",
+          "desc": "TikTok | New Emote: Emote ID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEmote.EmoteImage",
+          "type": "text",
+          "desc": "TikTok | New Emote: Emote Image",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEmote.Name",
+          "type": "text",
+          "desc": "TikTok | New Emote: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEmote.UserID",
+          "type": "text",
+          "desc": "TikTok | New Emote: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEmote.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Emote: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEmote.Followers",
+          "type": "text",
+          "desc": "TikTok | New Emote: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newEmote",
+          "type": "text",
+          "desc": "TikTok | New Emote",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.newQuestion",
+      "name": "TikTokLive New Question",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.newQuestion.Question",
+          "type": "text",
+          "desc": "TikTok | New Question: Question",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newQuestion.Name",
+          "type": "text",
+          "desc": "TikTok | New Question: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newQuestion.UserID",
+          "type": "text",
+          "desc": "TikTok | New Question: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newQuestion.Avatar",
+          "type": "text",
+          "desc": "TikTok | New Question: Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newQuestion.Followers",
+          "type": "text",
+          "desc": "TikTok | New Question: Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.newQuestion",
+          "type": "text",
+          "desc": "TikTok | New Question",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.userRanking",
+      "name": "TikTokLive User Ranking",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.userRankingUpdate",
+          "type": "text",
+          "desc": "TikTok | User Ranking Update",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.userRankingUpdate.Name",
+          "type": "text",
+          "desc": "TikTok | User Ranking Update: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.userRankingUpdate.UserID",
+          "type": "text",
+          "desc": "TikTok | User Ranking Update: UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.userRankingUpdate.Rank",
+          "type": "text",
+          "desc": "TikTok | User Ranking Update: Rank",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.userRankingUpdate.Label",
+          "type": "text",
+          "desc": "TikTok | User Ranking Update: Label",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.streamRanking",
+      "name": "TikTokLive Stream Ranking",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.rankingUpdate",
+          "type": "text",
+          "desc": "TikTok | Stream Ranking Update",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.rankingUpdate.Type",
+          "type": "text",
+          "desc": "TikTok | Stream Ranking Update: Type",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.rankingUpdate.Rank",
+          "type": "text",
+          "desc": "TikTok | Stream Ranking Update: Rank",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.rankingUpdate.Label",
+          "type": "text",
+          "desc": "TikTok | Stream Ranking Update: Label",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.micBattle",
+      "name": "TikTokLive Mic Battle",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.micBattleStart",
+          "type": "text",
+          "desc": "TikTok | Mic Battle Started",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.micBattleUpdate",
+          "type": "text",
+          "desc": "TikTok | Mic Battle Updated",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.micBattle.Status",
+          "type": "text",
+          "desc": "TikTok | Mic Battle: Status",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.micBattle.Users",
+          "type": "text",
+          "desc": "TikTok | Mic Battle: Users",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.micBattle.Host1.UserID",
+          "type": "text",
+          "desc": "TikTok | Mic Battle: Host 1 UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.micBattle.Host1.Points",
+          "type": "text",
+          "desc": "TikTok | Mic Battle: Host 1 Points",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.micBattle.Host2.UserID",
+          "type": "text",
+          "desc": "TikTok | Mic Battle: Host 2 UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.micBattle.Host2.Points",
+          "type": "text",
+          "desc": "TikTok | Mic Battle: Host 2 Points",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.message_1",
+      "name": "TikTokLive Message 1",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.message_1.Username",
+          "type": "text",
+          "desc": "TikTok | Message 1 - Username",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_1.UserID",
+          "type": "text",
+          "desc": "TikTok | Message 1 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_1.Message",
+          "type": "text",
+          "desc": "TikTok | Message 1 - Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_1.Followers",
+          "type": "text",
+          "desc": "TikTok | Message 1 - Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_1.FollowerRole",
+          "type": "text",
+          "desc": "TikTok | Message 1 - FollowerRole",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_1.Avatar",
+          "type": "text",
+          "desc": "TikTok | Message 1 - Avatar",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.message_2",
+      "name": "TikTokLive Message 2",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.message_2.Username",
+          "type": "text",
+          "desc": "TikTok | Message 2 - Username",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_2.UserID",
+          "type": "text",
+          "desc": "TikTok | Message 2 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_2.Message",
+          "type": "text",
+          "desc": "TikTok | Message 2 - Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_2.Followers",
+          "type": "text",
+          "desc": "TikTok | Message 2 - Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_2.FollowerRole",
+          "type": "text",
+          "desc": "TikTok | Message 2 - FollowerRole",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_2.Avatar",
+          "type": "text",
+          "desc": "TikTok | Message 2 - Avatar",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.message_3",
+      "name": "TikTokLive Message 3",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.message_3.Username",
+          "type": "text",
+          "desc": "TikTok | Message 3 - Username",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_3.UserID",
+          "type": "text",
+          "desc": "TikTok | Message 3 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_3.Message",
+          "type": "text",
+          "desc": "TikTok | Message 3 - Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_3.Followers",
+          "type": "text",
+          "desc": "TikTok | Message 3 - Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_3.FollowerRole",
+          "type": "text",
+          "desc": "TikTok | Message 3 - FollowerRole",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_3.Avatar",
+          "type": "text",
+          "desc": "TikTok | Message 3 - Avatar",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.message_4",
+      "name": "TikTokLive Message 4",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.message_4.Username",
+          "type": "text",
+          "desc": "TikTok | Message 4 - Username",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_4.UserID",
+          "type": "text",
+          "desc": "TikTok | Message 4 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_4.Message",
+          "type": "text",
+          "desc": "TikTok | Message 4 - Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_4.Followers",
+          "type": "text",
+          "desc": "TikTok | Message 4 - Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_4.FollowerRole",
+          "type": "text",
+          "desc": "TikTok | Message 4 - FollowerRole",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_4.Avatar",
+          "type": "text",
+          "desc": "TikTok | Message 4 - Avatar",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.message_5",
+      "name": "TikTokLive Message 5",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.message_5.Username",
+          "type": "text",
+          "desc": "TikTok | Message 5 - Username",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_5.UserID",
+          "type": "text",
+          "desc": "TikTok | Message 5 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_5.Message",
+          "type": "text",
+          "desc": "TikTok | Message 5 - Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_5.Followers",
+          "type": "text",
+          "desc": "TikTok | Message 5 - Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_5.FollowerRole",
+          "type": "text",
+          "desc": "TikTok | Message 5 - FollowerRole",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.message_5.Avatar",
+          "type": "text",
+          "desc": "TikTok | Message 5 - Avatar",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.top_viewer",
+      "name": "TikTokLive Top 5 Viewers",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_1.CoinsGiven",
+          "type": "text",
+          "desc": "Top Viewer 1 - CoinsGiven",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_1.Name",
+          "type": "text",
+          "desc": "Top Viewer 1 - Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_1.UserID",
+          "type": "text",
+          "desc": "Top Viewer 1 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_2.CoinsGiven",
+          "type": "text",
+          "desc": "Top Viewer 2 - CoinsGiven",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_2.Name",
+          "type": "text",
+          "desc": "Top Viewer 2 - Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_2.UserID",
+          "type": "text",
+          "desc": "Top Viewer 2 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_3.CoinsGiven",
+          "type": "text",
+          "desc": "Top Viewer 3 - CoinsGiven",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_3.Name",
+          "type": "text",
+          "desc": "Top Viewer 3 - Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_3.UserID",
+          "type": "text",
+          "desc": "Top Viewer 3 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_4.CoinsGiven",
+          "type": "text",
+          "desc": "Top Viewer 4 - CoinsGiven",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_4.Name",
+          "type": "text",
+          "desc": "Top Viewer 4 - Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_4.UserID",
+          "type": "text",
+          "desc": "Top Viewer 4 - UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_5.CoinsGiven",
+          "type": "text",
+          "desc": "Top Viewer 5 - CoinsGiven",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_5.Name",
+          "type": "text",
+          "desc": "Top Viewer 5 - Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.top_viewer_5.UserID",
+          "type": "text",
+          "desc": "Top Viewer 5 - UserID",
+          "default": ""
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.goals",
+      "name": "TikTokLive Live Goals",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.SetGoal",
+          "name": "TikTok | Set Live Goal",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Set target value for Diamonds, Followers, or Likes stream goal",
+          "format": "Set {$gitago.TikTokLive.act.SetGoal.type$} goal target to {$gitago.TikTokLive.act.SetGoal.target$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SetGoal.type",
+              "type": "choice",
+              "label": "Goal Type",
+              "default": "Diamonds",
+              "valueChoices": [
+                "Diamonds",
+                "Followers",
+                "Likes"
+              ]
+            },
+            {
+              "id": "gitago.TikTokLive.act.SetGoal.target",
+              "type": "text",
+              "label": "Target",
+              "default": "1000"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.goal.DiamondsTarget",
+          "type": "text",
+          "desc": "TikTok | Goal: Diamonds Target",
+          "default": "1000"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.DiamondsProgress",
+          "type": "text",
+          "desc": "TikTok | Goal: Diamonds Progress (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.FollowersTarget",
+          "type": "text",
+          "desc": "TikTok | Goal: Followers Target",
+          "default": "5000"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.FollowersProgress",
+          "type": "text",
+          "desc": "TikTok | Goal: Followers Progress (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.LikesTarget",
+          "type": "text",
+          "desc": "TikTok | Goal: Likes Target",
+          "default": "10000"
+        },
+        {
+          "id": "gitago.TikTokLive.state.goal.LikesProgress",
+          "type": "text",
+          "desc": "TikTok | Goal: Likes Progress (%)",
+          "default": "0"
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.chatCommand",
+      "name": "TikTokLive Chat Command",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.chatCommand",
+          "type": "text",
+          "desc": "TikTok | New Chat Command",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.Command",
+          "type": "text",
+          "desc": "TikTok | Chat Command: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.Args",
+          "type": "text",
+          "desc": "TikTok | Chat Command: Arguments",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.User",
+          "type": "text",
+          "desc": "TikTok | Chat Command: User",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.chatCommand.UserID",
+          "type": "text",
+          "desc": "TikTok | Chat Command: UserID",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.chatCommand",
+          "name": "TikTok | Chat Command Received",
+          "format": "When a chat command is received $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.chatCommand"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.bigGift",
+      "name": "TikTokLive Big Gift",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.bigGift",
+          "type": "text",
+          "desc": "TikTok | New Big Gift",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.Name",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.UserID",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender UserID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.Followers",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender Followers",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.Avatar",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Sender Avatar",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.GiftID",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Gift ID",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.GiftName",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Gift Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.TotalGifts",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Total Gifts",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.DiamondCount",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Diamond Count",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.bigGift.TotalDiamonds",
+          "type": "text",
+          "desc": "TikTok | Big Gift: Total Diamonds",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.bigGift",
+          "name": "TikTok | Big Gift Received",
+          "format": "When a big gift is received $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.bigGift"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.streamLifecycle",
+      "name": "TikTokLive Stream Intro & End",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.introMessage",
+          "type": "text",
+          "desc": "TikTok | Intro Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.introMessage.Title",
+          "type": "text",
+          "desc": "TikTok | Intro Message: Title",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.introMessage.Content",
+          "type": "text",
+          "desc": "TikTok | Intro Message: Content",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.liveEnded",
+          "type": "text",
+          "desc": "TikTok | Live Stream Ended",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.introMessage",
+          "name": "TikTok | Intro Message",
+          "format": "When stream intro message arrives $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.introMessage"
+        },
+        {
+          "id": "gitago.TikTokLive.event.liveEnded",
+          "name": "TikTok | Live Stream Ended",
+          "format": "When the TikTok live stream ends $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.liveEnded"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.poll",
+      "name": "TikTokLive Chat Poll",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.StartPoll",
+          "name": "TikTok | Start Chat Poll",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Start a 2-option live chat poll (!1 / !2)",
+          "format": "Start poll {$gitago.TikTokLive.act.StartPoll.question$} with options {$gitago.TikTokLive.act.StartPoll.opt1$} and {$gitago.TikTokLive.act.StartPoll.opt2$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.StartPoll.question",
+              "type": "text",
+              "label": "Question",
+              "default": "Next Game?"
+            },
+            {
+              "id": "gitago.TikTokLive.act.StartPoll.opt1",
+              "type": "text",
+              "label": "Option 1",
+              "default": "Option 1"
+            },
+            {
+              "id": "gitago.TikTokLive.act.StartPoll.opt2",
+              "type": "text",
+              "label": "Option 2",
+              "default": "Option 2"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.StopPoll",
+          "name": "TikTok | Stop Chat Poll",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Stop the active live chat poll",
+          "format": "Stop active TikTok chat poll",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.pollUpdate",
+          "type": "text",
+          "desc": "TikTok | Chat Poll Updated",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Active",
+          "type": "text",
+          "desc": "TikTok | Poll: Active",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Question",
+          "type": "text",
+          "desc": "TikTok | Poll: Question",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option1",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 1",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option1Votes",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 1 Votes",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option1Pct",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 1 (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option2",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 2",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option2Votes",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 2 Votes",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Option2Pct",
+          "type": "text",
+          "desc": "TikTok | Poll: Option 2 (%)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.TotalVotes",
+          "type": "text",
+          "desc": "TikTok | Poll: Total Votes",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.poll.Winner",
+          "type": "text",
+          "desc": "TikTok | Poll: Leading / Winner",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.pollUpdate",
+          "name": "TikTok | Chat Poll Updated",
+          "format": "When the chat poll updates $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.pollUpdate"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.giveaway",
+      "name": "TikTokLive Giveaway",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.StartGiveaway",
+          "name": "TikTok | Start Giveaway",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Start a live giveaway using a chat keyword",
+          "format": "Start giveaway with keyword {$gitago.TikTokLive.act.StartGiveaway.keyword$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.StartGiveaway.keyword",
+              "type": "text",
+              "label": "Keyword",
+              "default": "!katil"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.DrawGiveaway",
+          "name": "TikTok | Draw Giveaway Winner",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Pick a random winner from giveaway entrants",
+          "format": "Draw a random giveaway winner",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.StopGiveaway",
+          "name": "TikTok | Stop Giveaway",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Stop the active giveaway and clear entries",
+          "format": "Stop active giveaway",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.giveawayWinner",
+          "type": "text",
+          "desc": "TikTok | Giveaway Winner Drawn",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.Active",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Active",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.Keyword",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Keyword",
+          "default": "!katil"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.EntriesCount",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Entries Count",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.Winner",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Winner Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.giveaway.WinnerUserID",
+          "type": "text",
+          "desc": "TikTok | Giveaway: Winner UserID",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.giveawayWinner",
+          "name": "TikTok | Giveaway Winner Drawn",
+          "format": "When a giveaway winner is drawn $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.giveawayWinner"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.moderation",
+      "name": "TikTokLive Moderation",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.moderation.FilteredCount",
+          "type": "text",
+          "desc": "TikTok | Moderation: Filtered Messages",
+          "default": "0"
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.obs",
+      "name": "TikTokLive OBS WebSocket",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.OBSSwitchScene",
+          "name": "TikTok | OBS Switch Scene",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Switch active OBS Studio program scene via WebSocket v5",
+          "format": "Switch OBS scene to {$gitago.TikTokLive.act.OBSSwitchScene.scene$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.OBSSwitchScene.scene",
+              "type": "text",
+              "label": "Scene Name",
+              "default": "Main"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.OBSToggleSource",
+          "name": "TikTok | OBS Trigger Source",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Show an OBS source temporarily (seconds) or permanently (0)",
+          "format": "Show OBS source {$gitago.TikTokLive.act.OBSToggleSource.source$} in scene {$gitago.TikTokLive.act.OBSToggleSource.scene$} for {$gitago.TikTokLive.act.OBSToggleSource.duration$} sec",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.OBSToggleSource.scene",
+              "type": "text",
+              "label": "Scene Name",
+              "default": "Main"
+            },
+            {
+              "id": "gitago.TikTokLive.act.OBSToggleSource.source",
+              "type": "text",
+              "label": "Source Name",
+              "default": "GiftAlert"
+            },
+            {
+              "id": "gitago.TikTokLive.act.OBSToggleSource.duration",
+              "type": "text",
+              "label": "Duration (sec)",
+              "default": "5"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.obs.Connected",
+          "type": "text",
+          "desc": "TikTok | OBS WebSocket Connected",
+          "default": "False"
+        }
+      ],
+      "events": [],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.loyalty",
+      "name": "TikTokLive Loyalty & Points",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.AddLoyaltyPoints",
+          "name": "TikTok | Add Loyalty Points",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Award bonus loyalty points to a viewer",
+          "format": "Add {$gitago.TikTokLive.act.AddLoyaltyPoints.points$} loyalty points to {$gitago.TikTokLive.act.AddLoyaltyPoints.user$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.AddLoyaltyPoints.user",
+              "type": "text",
+              "label": "Username",
+              "default": ""
+            },
+            {
+              "id": "gitago.TikTokLive.act.AddLoyaltyPoints.points",
+              "type": "text",
+              "label": "Points",
+              "default": "50"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.ResetLoyaltyPoints",
+          "name": "TikTok | Reset Loyalty Points",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Reset all persistent viewer loyalty points",
+          "format": "Reset all viewer loyalty points",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.loyalty.Top1User",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Top 1 Viewer",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyalty.Top1Points",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Top 1 Points",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyalty.LastQueryUser",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Last !puan User",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyalty.LastQueryPoints",
+          "type": "text",
+          "desc": "TikTok | Loyalty: Last !puan Points",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.loyaltyQuery",
+          "type": "text",
+          "desc": "TikTok | Loyalty Query Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.loyaltyQuery",
+          "name": "TikTok | Loyalty Points Queried",
+          "format": "When a viewer checks !puan / !top $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.loyaltyQuery"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.giftAlerts",
+      "name": "TikTokLive Gift Triggers",
+      "actions": [],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.giftAlert",
+          "type": "text",
+          "desc": "TikTok | Custom Gift Trigger",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.giftAlert.CustomText",
+          "type": "text",
+          "desc": "TikTok | Gift Trigger: Custom TTS Text",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.giftAlert.Sound",
+          "type": "text",
+          "desc": "TikTok | Gift Trigger: Sound Preset",
+          "default": ""
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.giftAlert",
+          "name": "TikTok | Custom Gift Trigger Fired",
+          "format": "When a custom gift trigger rule matches $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.giftAlert"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.pinned",
+      "name": "TikTokLive Pinned Message",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.PinLatestMessage",
+          "name": "TikTok | Pin Latest Message",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Pin the most recent chat message or question to the OBS overlay",
+          "format": "Pin latest chat message to overlay",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.UnpinMessage",
+          "name": "TikTok | Unpin Message",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Remove the currently pinned message from the OBS overlay",
+          "format": "Unpin message from overlay",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.pinned.Active",
+          "type": "text",
+          "desc": "TikTok | Pinned Message: Active",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.pinned.User",
+          "type": "text",
+          "desc": "TikTok | Pinned Message: Username",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.pinned.Text",
+          "type": "text",
+          "desc": "TikTok | Pinned Message: Text",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.messagePinned",
+          "type": "text",
+          "desc": "TikTok | Message Pinned Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.messagePinned",
+          "name": "TikTok | Message Pinned",
+          "format": "When a message is pinned to overlay $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.messagePinned"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.customTimers",
+      "name": "TikTokLive Custom Commands & Timers",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.TriggerTimerAnnouncement",
+          "name": "TikTok | Send Overlay Announcement",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Send a custom announcement banner to the Web Dashboard & OBS Overlay",
+          "format": "Send announcement {$gitago.TikTokLive.act.TriggerTimerAnnouncement.title$}: {$gitago.TikTokLive.act.TriggerTimerAnnouncement.message$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.TriggerTimerAnnouncement.title",
+              "type": "text",
+              "label": "Title",
+              "default": "Duyuru"
+            },
+            {
+              "id": "gitago.TikTokLive.act.TriggerTimerAnnouncement.message",
+              "type": "text",
+              "label": "Message",
+              "default": "Takip etmeyi unutmayın!"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.customCommand.Name",
+          "type": "text",
+          "desc": "TikTok | Custom Command: Name",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.customCommand.Response",
+          "type": "text",
+          "desc": "TikTok | Custom Command: Response",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.customCommand.User",
+          "type": "text",
+          "desc": "TikTok | Custom Command: Triggered By",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.customCommandTriggered",
+          "type": "text",
+          "desc": "TikTok | Custom Command Trigger",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.timer.Title",
+          "type": "text",
+          "desc": "TikTok | Timer: Announcement Title",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.timer.Message",
+          "type": "text",
+          "desc": "TikTok | Timer: Announcement Message",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.timerAnnouncement",
+          "type": "text",
+          "desc": "TikTok | Timer Announcement Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.customCommandTriggered",
+          "name": "TikTok | Custom Command Responded",
+          "format": "When a custom !command is triggered $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.customCommandTriggered"
+        },
+        {
+          "id": "gitago.TikTokLive.event.timerAnnouncement",
+          "name": "TikTok | Timer Announcement Fired",
+          "format": "When a scheduled announcement fires $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.timerAnnouncement"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.wheelRewards",
+      "name": "TikTokLive Wheel & Rewards Shop",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.SpinWheel",
+          "name": "TikTok | Spin Wheel of Fortune",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Spin the Wheel of Fortune on the Web Dashboard & OBS Overlay",
+          "format": "Spin Wheel of Fortune",
+          "tryInline": true
+        },
+        {
+          "id": "gitago.TikTokLive.act.ProcessNextReward",
+          "name": "TikTok | Complete Next Reward Redemption",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Mark the oldest pending loyalty reward redemption as completed",
+          "format": "Mark next pending reward as done",
+          "tryInline": true
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.wheel.LastResult",
+          "type": "text",
+          "desc": "TikTok | Wheel: Last Result",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.wheel.LastTriggeredBy",
+          "type": "text",
+          "desc": "TikTok | Wheel: Triggered By",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.wheelSpun",
+          "type": "text",
+          "desc": "TikTok | Wheel Spun Trigger",
+          "default": "False"
+        },
+        {
+          "id": "gitago.TikTokLive.state.reward.LastUser",
+          "type": "text",
+          "desc": "TikTok | Reward Shop: Last Viewer",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.reward.LastTitle",
+          "type": "text",
+          "desc": "TikTok | Reward Shop: Last Reward Title",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.reward.LastCost",
+          "type": "text",
+          "desc": "TikTok | Reward Shop: Last Reward Cost",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.rewardRedeemed",
+          "type": "text",
+          "desc": "TikTok | Reward Redeemed Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.wheelSpun",
+          "name": "TikTok | Wheel of Fortune Spun",
+          "format": "When the wheel of fortune spins $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.wheelSpun"
+        },
+        {
+          "id": "gitago.TikTokLive.event.rewardRedeemed",
+          "name": "TikTok | Loyalty Reward Redeemed",
+          "format": "When a viewer redeems a loyalty reward $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.rewardRedeemed"
+        }
+      ],
+      "connectors": []
+    },
+    {
+      "id": "gitago.TikTokLive.automation",
+      "name": "TikTokLive Automation & Webhooks",
+      "actions": [
+        {
+          "id": "gitago.TikTokLive.act.SetSlowMode",
+          "name": "TikTok | Set Chat Slow Mode",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Set per-user chat slow mode interval in seconds (0 = disabled)",
+          "format": "Set chat slow mode to {$gitago.TikTokLive.act.SetSlowMode.seconds$} sec",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SetSlowMode.seconds",
+              "type": "text",
+              "label": "Seconds",
+              "default": "5"
+            }
+          ]
+        },
+        {
+          "id": "gitago.TikTokLive.act.SendDiscordWebhook",
+          "name": "TikTok | Send Discord Webhook Message",
+          "prefix": "TikTokLive",
+          "type": "communicate",
+          "description": "Send a custom message to the configured Discord Webhook URL",
+          "format": "Send Discord webhook message: {$gitago.TikTokLive.act.SendDiscordWebhook.message$}",
+          "tryInline": true,
+          "data": [
+            {
+              "id": "gitago.TikTokLive.act.SendDiscordWebhook.message",
+              "type": "text",
+              "label": "Message",
+              "default": "Yayın başladı! Gelin sohbete!"
+            }
+          ]
+        }
+      ],
+      "states": [
+        {
+          "id": "gitago.TikTokLive.state.chat.SlowModeSec",
+          "type": "text",
+          "desc": "TikTok | Chat Slow Mode (sec)",
+          "default": "0"
+        },
+        {
+          "id": "gitago.TikTokLive.state.automation.WebhookStatus",
+          "type": "text",
+          "desc": "TikTok | Discord Webhook Status",
+          "default": "Not Configured"
+        },
+        {
+          "id": "gitago.TikTokLive.state.automation.LastWelcomeUser",
+          "type": "text",
+          "desc": "TikTok | Welcome: Last User",
+          "default": ""
+        },
+        {
+          "id": "gitago.TikTokLive.state.welcomeTriggered",
+          "type": "text",
+          "desc": "TikTok | Welcome Notification Trigger",
+          "default": "False"
+        }
+      ],
+      "events": [
+        {
+          "id": "gitago.TikTokLive.event.welcomeTriggered",
+          "name": "TikTok | Viewer Welcome Triggered",
+          "format": "When an automatic viewer welcome fires $val ",
+          "type": "communicate",
+          "valueChoices": [
+            "True"
+          ],
+          "valueType": "choice",
+          "valueStateId": "gitago.TikTokLive.state.welcomeTriggered"
+        }
+      ],
+      "connectors": []
+    }
+  ],
+  "stats": {
+    "categoriesCount": 34,
+    "actionsCount": 22,
+    "statesCount": 210,
+    "eventsCount": 28
+  }
+}

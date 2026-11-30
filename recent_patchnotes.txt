@@ -1,2 +1,25 @@
-Updated to support macOS & Linux
-Please update to remove notifcation.
+v140:
+- Added JSON Settings Backup & Restore (GET /api/backup.json, POST /api/restore, SQLite export_backup/import_backup) and optional API Token security (--auth-token / TIKTOK_DASHBOARD_TOKEN / POST /api/auth).
+- Added Discord Webhook alerts (Stream Start, Big Gift, Stream Summary, and custom TP/Dashboard SendDiscordWebhook action).
+- Added Per-User Chat Slow Mode (SetSlowMode TP action & Dashboard control) and Automatic Follower Welcome alerts (welcomeTriggered TP event & overlay banner).
+- Added OBS Overlay Audio Mixer (?volume=0.0..1.0, ?ttsrate=0.6..1.6), moderator/follower chat badges, and Web Dashboard inline live OBS Overlay preview iframe.
+
+v130:
+- Added Wheel of Fortune (!cark / !wheel, Dashboard spin & slice editor, animated OBS Overlay wheel modal, and TouchPortal SpinWheel action/event).
+- Added SQLite Loyalty Rewards Shop (!odul / !redeem, atomic point deduction, pending redemption queue, OBS scene triggers, and ProcessNextReward TP action).
+- Added OBS Overlay Alert Queue (FIFO non-overlapping alerts), ?multigoal=1 multi-goal progress bar, and ?hide=wheel option.
+- Added /api/sessions.csv session history CSV export, Sample-Pages/TikTok-Live-v130-sample.tpz2 (7x6 TouchPortal page), and updated build workflow actions to v4/v5.
+
+v120:
+- Added SQLite-persisted Custom !Command Responses (with cooldowns & overlay alerts) and Scheduled Timers (auto-broadcast + TouchPortal TriggerTimerAnnouncement action).
+- Added OBS Overlay Confetti & Emoji FX canvas bursts (triggered on big gifts, giveaways, gift rules, 100% goal completion, or /api/fx), plus ?accent= and ?font= customization.
+- Added Live Stream Analytics Canvas Chart (viewers & comments/min) and SQLite Session History table with automatic save on stream end.
+
+v110:
+- Added persistent SQLite viewer Loyalty Points (!puan / !top) with TP states/actions and Web Dashboard leaderboard.
+- Added custom Gift Trigger Rules (gift name / min diamonds / custom TTS template / Web Audio sound presets & custom MP3/WAV / OBS scene triggers).
+- Added Pinned Message & Q&A support across Web Dashboard (📌 button), TouchPortal (PinLatestMessage / UnpinMessage), and OBS Overlay (?hide=pinned).
+- Added Sample-Pages/TikTok-Live-v110-sample.tpz2 7x5 TouchPortal page covering Poll, Giveaway, Pin, Loyalty, and OBS Scene actions.
+
+v109:
+- Bundled docs/ in .tpp builds and added real-time OBS scene discovery, full TR/EN i18n, and overlay ?scale= support.

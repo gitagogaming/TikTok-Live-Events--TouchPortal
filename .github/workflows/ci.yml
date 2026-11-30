@@ -1,0 +1,35 @@
+name: Python CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip3 install -r requirements.txt
+
+      - name: Validate TouchPortal entry.tp
+        run: |
+          tppsdk -v entry.tp
+
+      - name: Verify web catalog generation
+        run: |
+          python3 scripts/generate_web_data.py
+          git diff --exit-code docs/data/plugin-catalog.json
+
+      - name: Run Python unit tests
+        run: |
+          python3 -m unittest discover -s tests -v

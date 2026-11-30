@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Live Events — TouchPortal Web Paneli</title>
+  <link rel="icon" type="image/png" href="./TikTokLive.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./TikTokLive.png" alt="TikTokLive" class="brand-logo" />
+      <div>
+        <h1>TikTok Live Events</h1>
+        <p class="subtitle"><span data-i18n="subtitleText">TouchPortal Eklentisi &amp; Canlı Web Kontrol Paneli</span> <span id="pluginVersionBadge" class="badge">v140</span></p>
+      </div>
+    </div>
+    <div class="status-cluster">
+      <button type="button" id="langToggleBtn" class="btn btn-ghost btn-sm" title="TR / EN">TR / EN</button>
+      <span id="modeBadge" class="pill pill-muted">Mod algılanıyor...</span>
+      <span id="connectionBadge" class="pill pill-offline">Disconnected</span>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Bölümler">
+    <button class="tab-btn active" data-tab="dashboard" data-i18n="tabDashboard">Canlı Panel</button>
+    <button class="tab-btn" data-tab="studio" data-i18n="tabStudio">Anket, Çekiliş &amp; OBS</button>
+    <button class="tab-btn" data-tab="analytics" data-i18n="tabAnalytics">Komutlar &amp; Analitik</button>
+    <button class="tab-btn" data-tab="catalog" data-i18n="tabCatalog">Event &amp; State Kataloğu</button>
+    <button class="tab-btn" data-tab="github" data-i18n="tabGithub">GitHub &amp; Otomasyon</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="control-bar card">
+        <form id="connectForm" class="connect-form">
+          <label for="usernameInput" class="sr-only">TikTok Kullanıcı Adı</label>
+          <input
+            id="usernameInput"
+            type="text"
+            placeholder="TikTok kullanıcı adı (örn. @kullanici)"
+            data-i18n-placeholder="usernamePlaceholder"
+            autocomplete="off"
+          />
+          <button type="submit" id="connectBtn" class="btn btn-primary" data-i18n="connectBtn">Bağlan</button>
+          <button type="button" id="disconnectBtn" class="btn btn-danger" data-i18n="disconnectBtn">Bağlantıyı Kes</button>
+        </form>
+        <div class="control-actions">
+          <button type="button" id="demoBtn" class="btn btn-secondary" data-i18n="demoBtn">Demo Olay Gönder</button>
+          <button type="button" id="clearSessionBtn" class="btn btn-ghost" data-i18n="clearSessionBtn">Oturumu Temizle</button>
+          <a id="overlayLink" class="btn btn-secondary" href="./overlay.html" target="_blank" rel="noopener noreferrer">OBS Overlay</a>
+          <button type="button" id="exportJsonBtn" class="btn btn-ghost" data-i18n="exportJsonBtn">JSON İndir</button>
+          <button type="button" id="exportCsvBtn" class="btn btn-ghost" data-i18n="exportCsvBtn">CSV İndir</button>
+          <a id="shareUrlLink" class="btn btn-ghost hidden" href="#" target="_blank" rel="noopener noreferrer" data-i18n="shareUrlLink">Canlı Yayın Linki</a>
+        </div>
+      </div>
+
+      <div id="staticNotice" class="notice hidden">
+        <div data-i18n="staticNoticeText">
+          <strong>GitHub Pages / Statik Mod:</strong> GitHub Pages yalnızca statik dosyaları barındırdığı için canlı TikTok bağlantısı kurarken
+          kendi bilgisayarınızda veya sunucunuzda çalışan <code>python web_server.py</code> arka ucuna bağlanmanız gerekir. Arka uç olmadan
+          <strong>Demo Olay Gönder</strong> butonuyla simülasyon modunu kullanabilirsiniz.
+        </div>
+        <form id="backendForm" class="backend-form">
+          <label for="backendUrlInput" class="sr-only">Canlı Python Sunucu URL</label>
+          <input
+            id="backendUrlInput"
+            type="url"
+            placeholder="Canlı Python Sunucu URL (örn. https://sunucunuz.example.com)"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-secondary" data-i18n="connectServerBtn">Sunucuya Bağlan</button>
+          <button type="button" id="clearBackendBtn" class="btn btn-ghost hidden" data-i18n="resetBackendBtn">Bağlantıyı Sıfırla</button>
+        </form>
+      </div>
+
+      <div id="authBanner" class="notice hidden">
+        <div>
+          <strong data-i18n="authRequiredTitle">API Token Gerekli:</strong>
+          <span data-i18n="authRequiredText">Bu sunucu erişim anahtarıyla korunuyor. Değişiklik yapabilmek için token girin.</span>
+        </div>
+        <form id="authForm" class="backend-form">
+          <input id="apiTokenInput" type="password" placeholder="API Token" autocomplete="off" />
+          <button type="submit" class="btn btn-primary btn-sm" data-i18n="authSaveBtn">Kilidi Aç</button>
+        </form>
+      </div>
+
+      <div id="errorBanner" class="notice notice-error hidden"></div>
+
+      <div class="metrics-grid">
+        <article class="card metric-card">
+          <span class="metric-label" data-i18n="metricViewers">Anlık İzleyici</span>
+          <strong id="metricViewers" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label" data-i18n="metricLikes">Toplam Beğeni</span>
+          <strong id="metricLikes" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label" data-i18n="metricFollowers">Takipçi Sayısı</span>
+          <strong id="metricFollowers" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label" data-i18n="metricDiamonds">Toplam Elmas (Oturum)</span>
+          <strong id="metricDiamonds" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label" data-i18n="metricCpm">Yorum / Dk</span>
+          <strong id="metricCpm" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label" data-i18n="metricLpm">Beğeni / Dk</span>
+          <strong id="metricLpm" class="metric-value">0</strong>
+        </article>
+        <article class="card metric-card">
+          <span class="metric-label" data-i18n="metricChannel">Aktif Kanal</span>
+          <strong id="metricChannel" class="metric-value metric-small">—</strong>
+        </article>
+      </div>
+
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="chatPanelTitle">Son 5 Sohbet Mesajı</h2>
+            <span class="badge">message_1 – message_5</span>
+          </div>
+          <div id="pinnedBanner" class="notice hidden" style="margin-bottom: 10px; justify-content: space-between; align-items: center;">
+            <div>
+              <strong>📌 <span id="pinnedBannerUser"></span>:</strong>
+              <span id="pinnedBannerText"></span>
+            </div>
+            <button type="button" id="unpinMsgBtn" class="btn btn-ghost btn-sm" data-i18n="unpinBtn">Sabitlemeyi Kaldır</button>
+          </div>
+          <ul id="chatList" class="chat-list">
+            <li class="empty-state">Henüz mesaj yok. Bağlanın veya Demo Olay Gönder'e basın.</li>
+          </ul>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="topViewersTitle">Top 5 İzleyici</h2>
+            <span class="badge">top_viewer_1 – 5</span>
+          </div>
+          <ol id="topViewersList" class="top-list">
+            <li class="empty-state">Top izleyici verisi bekleniyor...</li>
+          </ol>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="goalsTitle">Yayın Hedefleri (Live Goals)</h2>
+            <span class="badge">goal.*</span>
+          </div>
+          <div class="goals-list">
+            <div class="goal-row">
+              <div class="goal-meta">
+                <span data-i18n="goalDiamonds">💎 Elmas Hedefi</span>
+                <strong id="goalDiamondsText">0 / 1000 (%0)</strong>
+              </div>
+              <div class="progress-track"><div id="goalDiamondsBar" class="progress-fill" style="width: 0%"></div></div>
+            </div>
+            <div class="goal-row">
+              <div class="goal-meta">
+                <span data-i18n="goalFollowers">👤 Takipçi Hedefi</span>
+                <strong id="goalFollowersText">0 / 5000 (%0)</strong>
+              </div>
+              <div class="progress-track"><div id="goalFollowersBar" class="progress-fill progress-cyan" style="width: 0%"></div></div>
+            </div>
+            <div class="goal-row">
+              <div class="goal-meta">
+                <span data-i18n="goalLikes">❤️ Beğeni Hedefi</span>
+                <strong id="goalLikesText">0 / 10000 (%0)</strong>
+              </div>
+              <div class="progress-track"><div id="goalLikesBar" class="progress-fill progress-pink" style="width: 0%"></div></div>
+            </div>
+          </div>
+          <form id="goalsForm" class="goals-form">
+            <input id="goalDiamondsInput" type="number" min="1" placeholder="Elmas" value="1000" title="Elmas hedefi" />
+            <input id="goalFollowersInput" type="number" min="1" placeholder="Takipçi" value="5000" title="Takipçi hedefi" />
+            <input id="goalLikesInput" type="number" min="1" placeholder="Beğeni" value="10000" title="Beğeni hedefi" />
+            <button type="submit" class="btn btn-secondary" data-i18n="updateGoalsBtn">Hedefleri Güncelle</button>
+          </form>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="leaderboardTitle">Oturum Lider Tablosu &amp; Ses / TTS</h2>
+            <span class="badge">session.Top*</span>
+          </div>
+          <div class="audio-controls">
+            <label class="toggle-chip"><input type="checkbox" id="ttsEnabledChk" /> <span data-i18n="ttsLabel">Sohbet TTS</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="ttsCmdOnlyChk" /> <span data-i18n="ttsCmdOnlyLabel">Sadece !tts</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="soundEnabledChk" /> <span data-i18n="soundLabel">Uyarı Sesi</span></label>
+            <input type="range" id="audioVolumeRange" min="0.1" max="1" step="0.1" value="0.6" title="Ses seviyesi" />
+          </div>
+          <div class="leaderboard-split">
+            <div>
+              <h3 class="sub-title" data-i18n="topGiftersTitle">🏆 En Çok Elmas</h3>
+              <ol id="topGiftersList" class="top-list">
+                <li class="empty-state">Hediye bekleniyor...</li>
+              </ol>
+            </div>
+            <div>
+              <h3 class="sub-title" data-i18n="topChattersTitle">💬 En Çok Mesaj</h3>
+              <ol id="topChattersList" class="top-list">
+                <li class="empty-state">Mesaj bekleniyor...</li>
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2 data-i18n="eventFeedTitle">Canlı Event Akışı</h2>
+            <span id="eventCounter" class="badge">0 olay</span>
+          </div>
+          <ul id="eventFeed" class="event-feed">
+            <li class="empty-state">Takip, beğeni, hediye, soru ve savaş olayları burada akacak.</li>
+          </ul>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 2: POLL, GIVEAWAY, MODERATION & OBS STUDIO -->
+    <section id="tab-studio" class="tab-panel">
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="pollTitle">Canlı Sohbet Anketi (!1 / !2)</h2>
+            <span id="pollStatusBadge" class="badge">Pasif</span>
+          </div>
+          <form id="pollForm" class="stack-form">
+            <input id="pollQuestionInput" type="text" placeholder="Soru (örn. Sıradaki oyun?)" value="Sıradaki oyun?" />
+            <div class="inline-two">
+              <input id="pollOpt1Input" type="text" placeholder="Seçenek 1 (!1)" value="Valorant" />
+              <input id="pollOpt2Input" type="text" placeholder="Seçenek 2 (!2)" value="CS2" />
+            </div>
+            <div class="control-actions">
+              <button type="submit" class="btn btn-primary" data-i18n="pollStart">Anket Başlat</button>
+              <button type="button" id="pollStopBtn" class="btn btn-danger" data-i18n="pollStop">Anketi Bitir</button>
+            </div>
+          </form>
+          <div class="goals-list" style="margin-top: 12px;">
+            <div class="goal-row">
+              <div class="goal-meta"><span id="pollOpt1Label">!1 Seçenek 1</span><strong id="pollOpt1Stats">0 (%0)</strong></div>
+              <div class="progress-track"><div id="pollOpt1Bar" class="progress-fill progress-cyan" style="width: 0%"></div></div>
+            </div>
+            <div class="goal-row">
+              <div class="goal-meta"><span id="pollOpt2Label">!2 Seçenek 2</span><strong id="pollOpt2Stats">0 (%0)</strong></div>
+              <div class="progress-track"><div id="pollOpt2Bar" class="progress-fill progress-pink" style="width: 0%"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="giveawayTitle">Canlı Çekiliş (Giveaway)</h2>
+            <span id="giveawayBadge" class="badge">0 katılımcı</span>
+          </div>
+          <form id="giveawayForm" class="stack-form">
+            <input id="giveawayKeywordInput" type="text" placeholder="Katılım kelimesi (örn. !katil)" value="!katil" />
+            <div class="control-actions">
+              <button type="submit" class="btn btn-primary" data-i18n="giveawayStart">Çekiliş Başlat</button>
+              <button type="button" id="giveawayDrawBtn" class="btn btn-secondary" data-i18n="giveawayDraw">Kazananı Çek</button>
+              <button type="button" id="giveawayStopBtn" class="btn btn-danger" data-i18n="giveawayStop">Durdur</button>
+            </div>
+          </form>
+          <div id="giveawayWinnerBox" class="info-item" style="margin-top: 12px;">
+            <h3>🏆 Kazanan</h3>
+            <p id="giveawayWinnerText">Henüz çekiliş yapılmadı.</p>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="modTitle">Moderasyon Filtresi (Sohbet &amp; TTS)</h2>
+            <span id="modFilteredBadge" class="badge">0 engellendi</span>
+          </div>
+          <form id="moderationForm" class="stack-form">
+            <input id="modBlockedWordsInput" type="text" placeholder="Yasaklı kelimeler (virgülle ayırın)" />
+            <label class="toggle-chip"><input type="checkbox" id="modBlockLinksChk" /> <span data-i18n="modBlockLinks">Link içeren mesajları engelle</span></label>
+            <button type="submit" class="btn btn-secondary" data-i18n="modSave">Filtreyi Kaydet</button>
+          </form>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="obsWsTitle">OBS Studio WebSocket v5</h2>
+            <span id="obsWsBadge" class="badge">Disconnected</span>
+          </div>
+          <form id="obsWsForm" class="stack-form">
+            <div class="inline-two">
+              <input id="obsUrlInput" type="text" placeholder="ws://127.0.0.1:4455" value="ws://127.0.0.1:4455" />
+              <input id="obsPwInput" type="password" placeholder="OBS WebSocket Şifresi" />
+            </div>
+            <div class="inline-two">
+              <input id="obsBigGiftSceneInput" type="text" placeholder="Büyük Hediyede Sahne (opsiyonel)" />
+              <input id="obsBattleSceneInput" type="text" placeholder="Mic Battle Sahnesi (opsiyonel)" />
+            </div>
+            <label class="toggle-chip"><input type="checkbox" id="obsAllowCmdChk" /> <span>!sahne &lt;ad&gt; komutuna izin ver</span></label>
+            <div class="control-actions">
+              <button type="submit" class="btn btn-primary" data-i18n="obsConnectBtn">OBS Bağlan</button>
+              <button type="button" id="obsSaveRulesBtn" class="btn btn-secondary" data-i18n="obsSaveRulesBtn">Kuralları Kaydet</button>
+              <button type="button" id="obsDisconnectBtn" class="btn btn-danger" data-i18n="obsDisconnectBtn">OBS Kes</button>
+            </div>
+          </form>
+          <div id="obsScenesWrap" class="obs-scenes-wrap hidden">
+            <span class="metric-label" data-i18n="obsScenesTitle">Hızlı Sahne Geçişi</span>
+            <div id="obsScenesList" class="obs-scenes-list"></div>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="loyaltyTitle">Kalıcı Sadakat Puanı (!puan / !top)</h2>
+            <span id="loyaltyBadge" class="badge">0 izleyici</span>
+          </div>
+          <form id="loyaltyAddForm" class="inline-two" style="margin-bottom: 10px;">
+            <input id="loyaltyUserInput" type="text" placeholder="Kullanıcı adı" />
+            <div class="inline-two">
+              <input id="loyaltyPtsInput" type="number" min="1" value="50" placeholder="Puan" />
+              <button type="submit" class="btn btn-secondary btn-sm" data-i18n="loyaltyAddBtn">+ Puan Ekle</button>
+            </div>
+          </form>
+          <ol id="loyaltyList" class="top-list">
+            <li class="empty-state">Henüz puan kaydı yok...</li>
+          </ol>
+          <div class="control-actions" style="margin-top: 10px;">
+            <button type="button" id="loyaltyResetBtn" class="btn btn-danger btn-sm" data-i18n="loyaltyResetBtn">Puanları Sıfırla</button>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="giftRulesTitle">Hediye Tetikleyicileri (Ses &amp; TTS &amp; OBS)</h2>
+            <span id="giftRulesBadge" class="badge">0 kural</span>
+          </div>
+          <form id="giftRuleForm" class="stack-form">
+            <div class="inline-two">
+              <input id="grGiftNameInput" type="text" placeholder="Hediye adı (* = herhangi)" value="Lion" />
+              <input id="grMinDiamondsInput" type="number" min="1" placeholder="Min Elmas" value="100" />
+            </div>
+            <input id="grTtsInput" type="text" placeholder="TTS Şablonu: {user} {count}x {gift} gönderdi!" value="{user} {count}x {gift} gönderdi!" />
+            <div class="inline-two">
+              <select id="grSoundSelect">
+                <option value="chime">Ses: Chime</option>
+                <option value="fanfare">Ses: Fanfare</option>
+                <option value="laser">Ses: Laser</option>
+                <option value="coin">Ses: Coin</option>
+              </select>
+              <input id="grObsSceneInput" type="text" placeholder="OBS Sahnesi (opsiyonel)" />
+            </div>
+            <div class="inline-two">
+              <input id="grAudioFileInput" type="file" accept="audio/*" title="Özel MP3/WAV (opsiyonel, max ~400KB)" />
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="giftRuleSaveBtn">Kural Ekle / Kaydet</button>
+            </div>
+          </form>
+          <ul id="giftRulesList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz özel hediye kuralı yok.</li>
+          </ul>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2 data-i18n="overlayBuilderTitle">OBS Overlay Görsel Özelleştirici (URL Oluşturucu)</h2>
+            <span class="badge">overlay.html</span>
+          </div>
+          <div class="audio-controls">
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="stats" checked /> <span data-i18n="ovStats">İstatistikler</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="goals" checked /> <span data-i18n="ovGoals">Hedef Barı</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="poll" checked /> <span data-i18n="ovPoll">Canlı Anket</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="pinned" checked /> <span data-i18n="ovPinned">Sabit Mesaj</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="top" checked /> <span data-i18n="ovTop">Top İzleyici</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="leaderboard" checked /> <span data-i18n="ovLeaderboard">Lider Tablosu</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="chat" checked /> <span data-i18n="ovChat">Sohbet</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="alerts" checked /> <span data-i18n="ovAlerts">Uyarılar</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="customalert" checked /> <span data-i18n="ovCustomAlert">Bot/Duyuru</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="fx" checked /> <span data-i18n="ovFx">Konfeti FX</span></label>
+            <label class="toggle-chip"><input type="checkbox" class="ov-opt" data-part="wheel" checked /> <span data-i18n="ovWheel">Çarkıfelek</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="ovMultiGoalOpt" /> <span data-i18n="ovMultiGoal">Çoklu Hedef</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="ovTtsOpt" /> TTS (?tts=1)</label>
+            <label class="toggle-chip"><input type="checkbox" id="ovSoundOpt" /> <span data-i18n="ovSound">Ses (?sound=1)</span></label>
+            <select id="ovThemeOpt">
+              <option value="dark">Tema: Koyu</option>
+              <option value="neon">Tema: Neon</option>
+              <option value="minimal">Tema: Minimal</option>
+            </select>
+            <select id="ovFontOpt">
+              <option value="sans">Font: Sans</option>
+              <option value="rounded">Font: Rounded</option>
+              <option value="mono">Font: Mono</option>
+              <option value="display">Font: Display</option>
+            </select>
+            <label class="toggle-chip">
+              <span data-i18n="ovAccent">Vurgu:</span>
+              <input type="color" id="ovAccentOpt" value="#25f4ee" />
+            </label>
+            <label class="toggle-chip">
+              <span data-i18n="ovScale">Ölçek:</span>
+              <input type="range" id="ovScaleOpt" min="0.7" max="1.5" step="0.1" value="1.0" />
+              <span id="ovScaleVal">1.0x</span>
+            </label>
+            <label class="toggle-chip">
+              <span data-i18n="ovVolume">Ses:</span>
+              <input type="range" id="ovVolOpt" min="0.0" max="1.0" step="0.1" value="0.7" />
+              <span id="ovVolVal">70%</span>
+            </label>
+            <label class="toggle-chip">
+              <span data-i18n="ovTtsRate">TTS Hızı:</span>
+              <input type="range" id="ovTtsRateOpt" min="0.7" max="1.5" step="0.1" value="1.0" />
+              <span id="ovTtsRateVal">1.0x</span>
+            </label>
+          </div>
+          <div class="backend-form">
+            <input id="generatedOverlayUrl" type="url" readonly value="./overlay.html" />
+            <button type="button" id="testFxBtn" class="btn btn-secondary" data-i18n="testFxBtn">Konfeti Test Et</button>
+            <button type="button" id="toggleOverlayPreviewBtn" class="btn btn-secondary" data-i18n="togglePreviewBtn">Panelde Önizle</button>
+            <button type="button" id="copyOverlayUrlBtn" class="btn btn-secondary" data-i18n="copyUrlBtn">URL Kopyala</button>
+            <a id="openGeneratedOverlayBtn" class="btn btn-primary" href="./overlay.html" target="_blank" rel="noopener noreferrer" data-i18n="openPreviewBtn">Önizlemeyi Aç</a>
+          </div>
+          <div id="overlayPreviewBox" class="hidden" style="margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #0b0d11;">
+            <iframe id="overlayPreviewFrame" title="OBS Overlay Live Preview" style="width: 100%; height: 260px; border: 0;"></iframe>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 3: CUSTOM COMMANDS, TIMERS & ANALYTICS -->
+    <section id="tab-analytics" class="tab-panel">
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="cmdPanelTitle">Özel !Komut Yanıtları</h2>
+            <span class="badge">SQLite</span>
+          </div>
+          <form id="customCmdForm" class="stack-form">
+            <div class="inline-row">
+              <input id="cmdNameInput" type="text" placeholder="Komut (örn: dc, insta)" />
+              <input id="cmdCooldownInput" type="number" min="0" value="5" placeholder="Cooldown (sn)" />
+            </div>
+            <input id="cmdRespInput" type="text" placeholder="Yanıt metni (örn: Selam {user}, Discord sunucumuza gel!)" />
+            <div class="inline-row" style="justify-content: space-between; align-items: center;">
+              <label class="toggle-chip"><input type="checkbox" id="cmdOverlayOpt" checked /> <span data-i18n="cmdShowOverlay">Overlay'de göster</span></label>
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="cmdSaveBtn">Komut Kaydet</button>
+            </div>
+          </form>
+          <ul id="customCommandsList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz özel komut eklenmedi.</li>
+          </ul>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="timerPanelTitle">Zamanlı Duyurular (Timers)</h2>
+            <span class="badge">Auto</span>
+          </div>
+          <form id="timerForm" class="stack-form">
+            <div class="inline-row">
+              <input id="timerTitleInput" type="text" placeholder="Başlık (örn: Takip)" />
+              <input id="timerIntervalInput" type="number" min="10" value="180" placeholder="Aralık (sn)" />
+            </div>
+            <input id="timerMessageInput" type="text" placeholder="Duyuru mesajı (örn: Yayını beğenmeyi unutmayın!)" />
+            <div class="inline-row" style="justify-content: space-between; align-items: center;">
+              <label class="toggle-chip"><input type="checkbox" id="timerEnabledOpt" checked /> <span data-i18n="timerEnabled">Aktif</span></label>
+              <div class="inline-row">
+                <button type="button" id="sendNowTimerBtn" class="btn btn-secondary btn-sm" data-i18n="timerSendNowBtn">Şimdi Gönder</button>
+                <button type="submit" class="btn btn-primary btn-sm" data-i18n="timerSaveBtn">Timer Kaydet</button>
+              </div>
+            </div>
+          </form>
+          <ul id="timersList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz zamanlı duyuru yok.</li>
+          </ul>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2 data-i18n="analyticsTitle">Canlı Yayın Analitiği (İzleyici &amp; Yorum/Dk)</h2>
+            <div class="inline-row">
+              <span class="stat-chip"><span data-i18n="peakViewersLbl">Zirve İzleyici:</span> <strong id="peakViewersVal">0</strong></span>
+              <span class="stat-chip"><span data-i18n="totalMessagesLbl">Toplam Mesaj:</span> <strong id="totalMessagesVal">0</strong></span>
+              <button type="button" id="saveSessionBtn" class="btn btn-secondary btn-sm" data-i18n="saveSessionBtn">Oturumu Kaydet</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="analyticsChart" height="190"></canvas>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="wheelPanelTitle">Çarkıfelek (Wheel of Fortune · !cark)</h2>
+            <span id="wheelBadge" class="badge">Hazır</span>
+          </div>
+          <form id="wheelForm" class="stack-form">
+            <input id="wheelItemsInput" type="text" placeholder="Dilimler (virgülle ayırın: 2x Puan, Şarkı İsteği, ...)" />
+            <div class="inline-row" style="justify-content: space-between; align-items: center;">
+              <button type="submit" class="btn btn-secondary btn-sm" data-i18n="wheelSaveBtn">Dilimleri Kaydet</button>
+              <button type="button" id="spinWheelBtn" class="btn btn-primary btn-sm" data-i18n="wheelSpinBtn">🎡 Çarkı Çevir</button>
+            </div>
+          </form>
+          <p id="wheelLastResult" class="meta" style="margin-top: 10px;">Henüz çark çevrilmedi.</p>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="rewardsPanelTitle">Sadakat Mağazası (!odul &lt;isim&gt;)</h2>
+            <span id="rewardsBadge" class="badge">0 talep</span>
+          </div>
+          <form id="rewardForm" class="stack-form">
+            <div class="inline-row">
+              <input id="rewardTitleInput" type="text" placeholder="Ödül Adı (örn: Şarkı Seç)" />
+              <input id="rewardCostInput" type="number" min="1" value="100" placeholder="Puan" />
+            </div>
+            <div class="inline-row">
+              <input id="rewardAliasInput" type="text" placeholder="Kısa komut (örn: sarki)" />
+              <input id="rewardSceneInput" type="text" placeholder="OBS Sahne (opsiyonel)" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" data-i18n="rewardSaveBtn">Ödül Ekle / Kaydet</button>
+          </form>
+          <ul id="rewardsList" class="top-list" style="margin-top: 10px;">
+            <li class="empty-state">Henüz ödül tanımlanmadı.</li>
+          </ul>
+          <h4 style="margin: 12px 0 6px; font-size: 0.85rem; color: var(--muted);" data-i18n="redemptionsTitle">Gelen Ödül Talepleri</h4>
+          <ul id="redemptionsList" class="top-list">
+            <li class="empty-state">Bekleyen talep yok.</li>
+          </ul>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="automationTitle">Yavaş Mod, Hoş Geldin &amp; Discord Webhook</h2>
+            <span id="webhookStatusBadge" class="badge">Not Configured</span>
+          </div>
+          <form id="automationForm" class="stack-form">
+            <div class="inline-row">
+              <input id="slowModeInput" type="number" min="0" value="0" placeholder="Slow Mode (sn, 0=kapalı)" />
+              <input id="welcomeTplInput" type="text" value="Hoş geldin {user}!" placeholder="Hoş geldin {user}!" />
+            </div>
+            <label class="toggle-chip"><input type="checkbox" id="welcomeEnabledChk" /> <span data-i18n="welcomeEnableLbl">Yeni takipçide hoş geldin uyarısı</span></label>
+            <input id="discordWebhookInput" type="url" placeholder="Discord Webhook URL (https://discord.com/api/webhooks/...)" />
+            <div class="audio-controls">
+              <label class="toggle-chip"><input type="checkbox" id="dcLiveChk" checked /> <span data-i18n="dcNotifyLive">Yayın Açılışı</span></label>
+              <label class="toggle-chip"><input type="checkbox" id="dcGiftChk" checked /> <span data-i18n="dcNotifyGift">Büyük Hediye</span></label>
+              <label class="toggle-chip"><input type="checkbox" id="dcSummaryChk" checked /> <span data-i18n="dcNotifySummary">Yayın Özeti</span></label>
+            </div>
+            <div class="inline-row">
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="saveAutomationBtn">Otomasyonu Kaydet</button>
+              <button type="button" id="testWebhookBtn" class="btn btn-secondary btn-sm" data-i18n="testWebhookBtn">Webhook Test Et</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2 data-i18n="backupTitle">Ayarları Yedekle &amp; Geri Yükle (JSON)</h2>
+            <span class="badge">Backup</span>
+          </div>
+          <p class="meta" data-i18n="backupDesc">Tüm hediye kurallarını, özel komutları, timer'ları, ödülleri, puanları ve hedefleri tek JSON dosyası olarak yedekleyin veya geri yükleyin.</p>
+          <div class="control-actions" style="margin-top: 10px;">
+            <button type="button" id="downloadBackupBtn" class="btn btn-secondary btn-sm" data-i18n="downloadBackupBtn">Yedek İndir (.json)</button>
+            <input id="restoreFileInput" type="file" accept=".json,application/json" style="max-width: 220px;" />
+            <button type="button" id="restoreBackupBtn" class="btn btn-primary btn-sm" data-i18n="restoreBackupBtn">Yedeği Yükle</button>
+          </div>
+        </section>
+
+        <section class="card panel panel-wide">
+          <div class="panel-header">
+            <h2 data-i18n="sessionHistoryTitle">Yayın Oturumu Geçmişi</h2>
+            <div class="inline-row">
+              <button type="button" id="exportSessionsCsvBtn" class="btn btn-secondary btn-sm" data-i18n="exportSessionsCsvBtn">Geçmiş CSV İndir</button>
+              <button type="button" id="clearSessionsBtn" class="btn btn-ghost btn-sm" data-i18n="clearSessionsBtn">Geçmişi Temizle</button>
+            </div>
+          </div>
+          <div id="sessionHistoryWrap" class="history-table-wrap">
+            <p class="empty-state">Henüz kaydedilmiş oturum yok.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 4: CATALOG -->
+    <section id="tab-catalog" class="tab-panel">
+      <div class="card catalog-toolbar">
+        <div class="catalog-stats">
+          <span class="stat-chip"><strong id="statCategories">0</strong> Kategori</span>
+          <span class="stat-chip"><strong id="statEvents">0</strong> Event</span>
+          <span class="stat-chip"><strong id="statStates">0</strong> State</span>
+          <span class="stat-chip"><strong id="statActions">0</strong> Aksiyon</span>
+        </div>
+        <div class="catalog-filters">
+          <input id="catalogSearch" type="search" placeholder="State ID, event veya açıklama ara..." />
+          <select id="categoryFilter">
+            <option value="all">Tüm Kategoriler</option>
+          </select>
+        </div>
+      </div>
+      <div id="catalogContainer" class="catalog-grid"></div>
+    </section>
+
+    <!-- TAB 3: GITHUB & AUTOMATION -->
+    <section id="tab-github" class="tab-panel">
+      <div class="dashboard-grid">
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>GitHub Üzerinde Python Otomasyonu</h2>
+            <span class="badge">GitHub Actions</span>
+          </div>
+          <div class="info-list">
+            <div class="info-item">
+              <h3>1. Sürekli Doğrulama (<code>ci.yml</code>)</h3>
+              <p>Her push ve Pull Request'te Python bağımlılıklarını kurar, <code>TPPEntry.py</code> ↔ <code>entry.tp</code> senkronunu doğrular, <code>docs/data/plugin-catalog.json</code> kataloğunu test eder ve tüm birim testlerini çalıştırır.</p>
+            </div>
+            <div class="info-item">
+              <h3>2. Çoklu Platform Derleme (<code>build.yml</code>)</h3>
+              <p>Release yayınlandığında veya manuel tetiklendiğinde Windows, macOS ve Linux için PyInstaller ile çalıştırılabilir <code>.tpp</code> paketlerini üretir.</p>
+            </div>
+            <div class="info-item">
+              <h3>3. Web Sayfası Yayını (<code>pages.yml</code>)</h3>
+              <p>Python ile <code>scripts/generate_web_data.py</code> betiğini çalıştırıp güncel <code>docs/</code> web panelini otomatik olarak GitHub Pages üzerine yayınlar.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="panel-header">
+            <h2>İndirmeler &amp; Yerel Çalıştırma</h2>
+            <span class="badge">CehennemGibiyim</span>
+          </div>
+          <div id="releasesContainer" class="info-list">
+            <p class="empty-state">GitHub sürümleri kontrol ediliyor...</p>
+          </div>
+          <div class="code-block-wrap">
+            <h4>Yerel Canlı Web Panelini Başlatma</h4>
+            <pre><code>pip install -r requirements.txt
+python web_server.py --port 8080</code></pre>
+            <h4>TouchPortal Eklentisi + Testler</h4>
+            <pre><code>python -m unittest discover -s tests -v
+tppsdk -v entry.tp</code></pre>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

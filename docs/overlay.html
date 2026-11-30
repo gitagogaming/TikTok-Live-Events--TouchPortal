@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Live — OBS Overlay</title>
+  <link rel="stylesheet" href="./overlay.css" />
+</head>
+<body>
+  <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+  <div class="overlay-root">
+    <div id="statsBar" class="stats-pill">
+      <span>👁 <strong id="ovViewers">0</strong></span>
+      <span>❤️ <strong id="ovLikes">0</strong></span>
+      <span>💎 <strong id="ovDiamonds">0</strong></span>
+    </div>
+
+    <div id="goalBarBox" class="goal-card">
+      <div class="goal-row-head">
+        <span>💎 Hedef</span>
+        <strong id="ovGoalText">0 / 1000 (%0)</strong>
+      </div>
+      <div class="goal-track"><div id="ovGoalFill" class="goal-fill" style="width: 0%"></div></div>
+      <div id="multiGoalExtra" class="hidden" style="margin-top: 6px; display: flex; flex-direction: column; gap: 6px;">
+        <div>
+          <div class="goal-row-head"><span>👤 Takipçi</span><strong id="ovGoalFolText">0 / 5000 (%0)</strong></div>
+          <div class="goal-track"><div id="ovGoalFolFill" class="goal-fill" style="width: 0%"></div></div>
+        </div>
+        <div>
+          <div class="goal-row-head"><span>❤️ Beğeni</span><strong id="ovGoalLikeText">0 / 10000 (%0)</strong></div>
+          <div class="goal-track"><div id="ovGoalLikeFill" class="goal-fill poll-pink" style="width: 0%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pollCard" class="goal-card hidden">
+      <div class="goal-row-head">
+        <span id="ovPollQuestion">Anket</span>
+        <strong id="ovPollTotal">0 oy</strong>
+      </div>
+      <div class="poll-mini">
+        <div><span id="ovPollOpt1">!1</span> <strong id="ovPollPct1">0%</strong></div>
+        <div class="goal-track"><div id="ovPollFill1" class="goal-fill" style="width: 0%"></div></div>
+        <div><span id="ovPollOpt2">!2</span> <strong id="ovPollPct2">0%</strong></div>
+        <div class="goal-track"><div id="ovPollFill2" class="goal-fill poll-pink" style="width: 0%"></div></div>
+      </div>
+    </div>
+
+    <div id="pinnedCard" class="goal-card pinned-card hidden">
+      <div class="goal-row-head">
+        <span>📌 <strong id="ovPinnedUser"></strong></span>
+        <span class="badge">PINNED</span>
+      </div>
+      <div id="ovPinnedText" class="pinned-text"></div>
+    </div>
+
+    <div id="alertPopup" class="alert-popup hidden" aria-live="polite">
+      <span id="alertKind" class="alert-tag">GIFT</span>
+      <div id="alertText" class="alert-text"></div>
+    </div>
+
+    <div id="customAlert" class="goal-card custom-alert hidden" aria-live="polite">
+      <div class="goal-row-head">
+        <span>📢 <strong id="customAlertTitle">Duyuru</strong></span>
+        <span class="badge" id="customAlertBadge">BOT</span>
+      </div>
+      <div id="customAlertText" class="pinned-text"></div>
+    </div>
+
+    <div id="topStrip" class="top-strip hidden"></div>
+
+    <div id="chatOverlay" class="chat-box"></div>
+  </div>
+
+  <div id="wheelModal" class="wheel-modal hidden" aria-live="polite">
+    <div class="wheel-box">
+      <div class="wheel-pointer">▼</div>
+      <canvas id="wheelCanvas" width="300" height="300"></canvas>
+      <div id="wheelResultBadge" class="wheel-result">Çark dönüyor...</div>
+    </div>
+  </div>
+
+  <script src="./overlay.js"></script>
+</body>
+</html>

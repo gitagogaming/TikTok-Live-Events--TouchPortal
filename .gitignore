@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# PyInstaller / Build artifacts
+build/
+dist/
+*.spec
+*.tpp
+
+# Logs & local runtime databases
+*.log
+log.txt
+*.db
+*.sqlite*
+data/
